@@ -25,6 +25,13 @@ USO RÁPIDO
   python3 meditacion_loop.py --tonalidad F --duracion 120
   python3 meditacion_loop.py --ayuda-presets
 
+NOVEDADES (pad espacial + guitarra)
+  python3 meditacion_loop.py --preset espacial --previa 3        # loop de prueba: pad espacial + guitarra
+  python3 meditacion_loop.py --pad-tipo espacial                 # pad espacial en cualquier preset
+  python3 meditacion_loop.py --preset espacial --guitarra 2      # guitarra más presente (0 la apaga)
+  python3 meditacion_loop.py --preset espacial --cuerdas 0 --campanitas 0   # solo pad + guitarra
+  python3 meditacion_loop.py --preset suave --guitarra 1         # sonido clásico + guitarra
+
 python meditacion_loop.py --preset bombo --sesion 600 --bombo-patron  corazon --bombo-bpm 43 --dinamica 0.5
 python meditacion_loop.py --preset bombo --sesion 630 --bombo-patron  simple --bombo-bpm 48 --dinamica 0.5 --fundido-in 0 --fundido-out 0 
 
@@ -60,14 +67,15 @@ import sys
 
 import numpy as np
 from scipy.io import wavfile
-from scipy.signal import butter, sosfilt
+from scipy.signal import butter, lfilter, sosfilt
 
 # =====================================================================================
 #  CONFIG  —  EDITA AQUÍ  (la línea de comandos pisa estos valores)
 # =====================================================================================
 CONFIG = {
-    "preset": "suave",       # suave | bombo | drone | dormir   (ver --ayuda-presets)
-    "duracion": 96,          # segundos del loop (60 a 180)
+    "preset": "suave",       # suave | bombo | drone | dormir | espacial   (ver --ayuda-presets)
+    "pad": None,             # None = el del preset | clasico (el de siempre) | espacial (ancho, gordo, difuso)
+    "duracion": 96,         # segundos del loop (60 a 180)
     "tonalidad": "D",        # C, C#, D, D#, E, F, F#, G, G#, A, A#, B
     "volumen": -26.0,        # nivel medio en dBFS (-40 muy bajo ... -14 fuerte). -26 = fondo
     "semilla": 0,            # cambia el número para obtener otra "versión" del mismo tema
@@ -98,9 +106,12 @@ PRESETS = {
     "dormir": {"desc": "Más oscuro y quieto: sin bombo, pocas campanitas, viento suave.",
                "niveles": dict(pad=1, sub=1.1, viento=0.7, cuerdas=0.5, campanitas=0.3, bombo=0),
                "brillo": 0.6, "movimiento_viento": 0.6},
+    "espacial": {"desc": "Pad espacial ancho y gordito + guitarra acústica ocasional + campanitas suaves. Sin bombo.",
+                 "niveles": dict(pad=1, sub=1, viento=0.8, cuerdas=0, campanitas=0.6, guitarra=1, bombo=0),
+                 "pad": "espacial", "espacio": 1.2},
 }
 
-CAPAS = ["pad", "sub", "viento", "cuerdas", "campanitas", "bombo"]
+CAPAS = ["pad", "sub", "viento", "cuerdas", "campanitas", "guitarra", "bombo"]
 NOTAS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 
 # =====================================================================================
@@ -142,7 +153,13 @@ def validar(cfg):
         if v is not None:
             niveles[k] = v
     out = {}
-    out["niveles"] = {k: clamp(niveles[k], 0.0, 2.0, f"nivel {k}") for k in CAPAS}
+    out["niveles"] = {k: clamp(niveles.get(k, 0), 0.0, 2.0, f"nivel {k}") for k in CAPAS}
+    pad = c.get("pad") or p.get("pad", "clasico")
+    pad = str(pad).strip().lower()
+    if pad not in ("clasico", "clásico", "espacial"):
+        AVISOS.append(f"Pad '{pad}' no válido (clasico | espacial); uso clasico.")
+        pad = "clasico"
+    out["pad"] = "espacial" if pad == "espacial" else "clasico"
     if sum(out["niveles"][k] for k in ("pad", "sub", "viento")) == 0:
         AVISOS.append("Pad, sub y viento estaban en 0: enciendo el pad para que haya base.")
         out["niveles"]["pad"] = 1.0
@@ -283,6 +300,50 @@ def build_pad(canal, k, brillo, seed):
     return (1 - w) * oscuro + w * claro * (0.62 * brillo)
 
 
+# Pad ESPACIAL (cósmico): tonos casi puros (pocos armónicos), SIN saturación, armonía abierta sin tercera
+# (Re-La-Mi-Si: sus2/add9), octavas altas que brillan, y cada nota entra y sale lento y por separado.
+# (nombre, Hz en Re, ciclos de la envolvente, fase, nivel)
+VOICES_ESP = [
+    ("D2", 73.416, 1, 0.00, 1.00), ("A2", 110.000, 1, 0.30, 0.80), ("D3", 146.832, 2, 0.55, 0.70),
+    ("E3", 164.814, 3, 0.20, 0.45), ("A3", 220.000, 2, 0.15, 0.60), ("B3", 246.942, 3, 0.75, 0.35),
+    ("E4", 329.628, 4, 0.65, 0.45), ("A4", 440.000, 3, 0.80, 0.40), ("D5", 587.330, 5, 0.40, 0.32),
+    ("E5", 659.255, 4, 0.10, 0.26), ("A5", 880.000, 6, 0.55, 0.22),
+]
+DETUNE_ESP_HZ = (-0.34, -0.11, 0.12, 0.37)           # separación entre copias (Hz): coro lento y ancho
+
+
+def build_pad_espacial(canal, k, brillo, seed):
+    rng = np.random.default_rng(300 + canal + 10007 * seed)
+    flip = -1 if canal else 1
+    oscuro = np.zeros(N)
+    claro = np.zeros(N)
+    for _, f, cyc, ph, lvl in VOICES_ESP:
+        spec = np.zeros(NB, dtype=complex)
+        for j, d in enumerate(DETUNE_ESP_HZ):
+            dd = flip * d * (1.0 + 0.2 * j * canal)             # cada canal con otro reparto = más ancho
+            b = snap(f * k + dd)
+            for h in range(1, 7):                               # solo 6 armónicos, caen muy rápido = tono limpio
+                idx = b * h
+                if idx >= NB - 1:
+                    break
+                spec[idx] += (1.0 / h ** 2.8) * np.exp(1j * rng.uniform(0, 2 * np.pi))
+        u = 0.5 + 0.5 * lfo(cyc, ph + 0.17 * canal)
+        env = lvl * (0.22 + 0.78 * u ** 1.3)                    # cada nota casi se apaga y vuelve: evoluciona
+        oscuro += env * to_time(spec * lp(1100, 2))
+        claro += env * to_time(spec * lp(4500, 2))
+    w = np.clip(0.5 + 0.5 * (0.8 * lfo(1, 0.35 + 0.2 * canal) + 0.2 * lfo(2, 0.1)), 0, 1)
+    return (1 - w) * oscuro + w * claro * (0.55 * brillo)
+
+
+def oct_up(x):
+    """Octava arriba exacta de una señal periódica (cada bin k -> 2k). Cierra el loop. Alimenta la reverb 'shimmer'."""
+    X = np.fft.rfft(x)
+    Y = np.zeros_like(X)
+    m = (len(X) - 1) // 2
+    Y[2 * np.arange(1, m)] = X[1:m]
+    return np.fft.irfft(Y, n=N)
+
+
 def build_air(canal, seed):
     rs = np.random.default_rng(500 + canal + 10007 * seed)
     ns = lambda: np.exp(1j * rs.uniform(0, 2 * np.pi, NB))
@@ -306,16 +367,16 @@ def build_shimmer(canal, k, seed):
     return out / (np.abs(out).max() + 1e-9)
 
 
-def build_ir(canal, seed, rt60=6.0):
+def build_ir(canal, seed, rt60=6.0, lp_hz=3800, hp_hz=120, ataque=0.03):
     rs = np.random.default_rng(1300 + canal + 10007 * seed)
     n_ir = int(SR * rt60 * 1.1)
     tt = np.arange(n_ir) / SR
     ir = rs.standard_normal(n_ir) * np.exp(-6.91 * tt / rt60)
-    a = int(0.03 * SR)
+    a = int(ataque * SR)
     ir[:a] *= np.linspace(0, 1, a)
     full = np.zeros(N)
     full[:n_ir] = ir
-    spec = np.fft.rfft(full) * lp(3800, 2) * hp(120, 1)
+    spec = np.fft.rfft(full) * lp(lp_hz, 2) * hp(hp_hz, 1)
     return spec / np.sqrt(np.sum(np.abs(spec) ** 2) / NB)
 
 
@@ -346,6 +407,45 @@ def pluck(f, seed, dur=5.0):
     out += 0.25 * th
     out *= np.minimum(1, tt / 0.004) * np.exp(-tt / (dur / 2.2))
     return out / np.abs(out).max()
+
+
+def guitarra_nota(f, seed, dur=6.5):
+    """Cuerda de guitarra de nylon: Karplus-Strong (afinación fraccional con pasa-todo) + caja de madera
+    (resonancias ~105/210/420 Hz) + golpecito de yema al inicio. Pulsada cerca del tercio, sonido blando."""
+    r = np.random.default_rng(seed)
+    n = int(dur * SR)
+    total = SR / f - 0.5                                  # retardo total que pide la afinación (menos el filtro)
+    P = int(total - 0.5)
+    d = total - P                                         # parte fraccionaria (0.5 a 1.5)
+    C = (1.0 - d) / (1.0 + d)                             # coeficiente del pasa-todo
+    g = min(0.9996, 10 ** (-3.0 / (5.0 * f)))             # ~5 s de caída en la fundamental
+    e = r.uniform(-1, 1, P + 2)
+    e = lfilter([0.30], [1, -0.70], e)                    # excitación blanda (nylon, no acero)
+    pos = max(1, int(0.17 * P))
+    e2 = e.copy()
+    e2[pos:] -= e[:-pos]                                  # posición de pulsación = peine
+    x = np.zeros(n)
+    x[:len(e2)] = e2 - e2.mean()
+    a = np.zeros(P + 3)
+    a[0] = 1.0
+    a[1] += C
+    a[P] -= 0.5 * g * C
+    a[P + 1] -= 0.5 * g * (1 + C)
+    a[P + 2] -= 0.5 * g
+    y = lfilter([1.0, C], a, x)
+    fr = np.fft.rfftfreq(n, 1 / SR)
+    bump = lambda fc, w: np.exp(-0.5 * (np.log2(np.maximum(fr, 1.0) / fc) / w) ** 2)
+    body = 1 + 0.9 * bump(105, 0.18) + 0.7 * bump(210, 0.15) + 0.35 * bump(420, 0.2)
+    y = np.fft.irfft(np.fft.rfft(y) * body / np.sqrt(1 + (fr / 3600.0) ** 4), n=n)
+    y /= np.abs(y).max() + 1e-9
+    tt = np.arange(n) / SR
+    th = r.standard_normal(n) * np.exp(-tt / 0.010)
+    th = np.fft.irfft(np.fft.rfft(th) / np.sqrt(1 + (fr / 450.0) ** 4), n=n)
+    y += 0.22 * th / (np.abs(th).max() + 1e-9)
+    y *= np.minimum(1, tt / 0.0025)
+    fin = int(0.6 * SR)
+    y[-fin:] *= 0.5 + 0.5 * np.cos(np.linspace(0, np.pi, fin))
+    return y / (np.abs(y).max() + 1e-9)
 
 
 def chime(f, seed, dur=7.0):
@@ -408,12 +508,37 @@ def eventos(seed):
     return frases, camp
 
 
+# Guitarra: La2 Si2 Re3 Mi3 Fa#3 La3 Si3 Re4 Mi4 Fa#4 La4 (pentatónica de Re, registro medio-grave)
+POOL_GUIT = [110.0, 123.47, 146.83, 164.81, 185.0, 220.0, 246.94, 293.66, 329.63, 369.99, 440.0]
+
+
+def eventos_guitarra(seed):
+    """Pocos gestos por loop (~1 cada 32 s): una nota sola o un arpegio lento de 3-4 notas."""
+    r = np.random.default_rng(8000 + seed)
+    n = max(2, int(round(L / 32.0)))
+    gestos = []
+    for i in range(n):
+        ini = ((i + 0.55) / n + r.uniform(-0.05, 0.05)) % 1.0
+        idx = int(r.integers(2, len(POOL_GUIT) - 3))
+        paso = int(r.choice([-2, -1, 1, 2]))
+        nn = 1 if r.random() < 0.35 else int(r.integers(3, 5))
+        pan = float(r.uniform(-0.4, 0.4))
+        notas, dt = [], 0.0
+        for j in range(nn):
+            notas.append((dt, POOL_GUIT[idx], max(0.55, 1.0 - 0.12 * j) * float(r.uniform(0.85, 1.0)),
+                          float(np.clip(pan + r.uniform(-0.1, 0.1), -1, 1))))
+            dt += float(r.uniform(0.55, 1.05))
+            idx = int(np.clip(idx + paso, 0, len(POOL_GUIT) - 1))
+        gestos.append((ini, notas))
+    return gestos
+
+
 def pan_gains(p):
     a = (p + 1) * np.pi / 4
     return np.cos(a), np.sin(a)
 
 
-def build_events(k, lv_cuerdas, lv_campanas, seed):
+def build_events(k, lv_cuerdas, lv_campanas, seed, lv_guitarra=0.0):
     frases, campanas = eventos(seed)
     z = lambda: np.zeros(N)
     dL, dR, sL, sR = z(), z(), z(), z()
@@ -439,6 +564,16 @@ def build_events(k, lv_cuerdas, lv_campanas, seed):
             add_wrap(tL, gl * s, st);        add_wrap(tR, gr * s, st)
         dL += lv_campanas * cL; dR += lv_campanas * cR
         sL += lv_campanas * tL; sR += lv_campanas * tR
+    if lv_guitarra > 0:
+        m = 0
+        for fr, notas in eventos_guitarra(seed):
+            for dt, f, lv, p in notas:
+                s = guitarra_nota(f * k, seed=3000 + m + 977 * seed) * lv
+                m += 1
+                gl, gr = pan_gains(p)
+                st = int((fr * L + dt) * SR)
+                add_wrap(dL, lv_guitarra * 1.5 * gl * s, st); add_wrap(dR, lv_guitarra * 1.5 * gr * s, st)
+                add_wrap(sL, lv_guitarra * 3.0 * gl * s, st); add_wrap(sR, lv_guitarra * 3.0 * gr * s, st)
     return dL, dR, sL, sR
 
 
@@ -502,26 +637,35 @@ def componer_musica(cfg, seed, k):
     niv = cfg["niveles"]
     zero = np.zeros(N)
     on = lambda nombre: niv[nombre] > 0
-    padL = norm_rms(build_pad(0, k, cfg["brillo"], seed), 0.13) * niv["pad"] if on("pad") else zero
-    padR = norm_rms(build_pad(1, k, cfg["brillo"], seed), 0.13) * niv["pad"] if on("pad") else zero
+    esp = cfg.get("pad") == "espacial"
+    bpad = build_pad_espacial if esp else build_pad
+    padL = norm_rms(bpad(0, k, cfg["brillo"], seed), 0.13) * niv["pad"] if on("pad") else zero
+    padR = norm_rms(bpad(1, k, cfg["brillo"], seed), 0.13) * niv["pad"] if on("pad") else zero
     airL = norm_rms(build_air(0, seed), 0.05) * niv["viento"] if on("viento") else zero
     airR = norm_rms(build_air(1, seed), 0.05) * niv["viento"] if on("viento") else zero
     shL = norm_rms(build_shimmer(0, k, seed), 0.018) * niv["viento"] if on("viento") else zero
     shR = norm_rms(build_shimmer(1, k, seed), 0.018) * niv["viento"] if on("viento") else zero
     sub = norm_rms(build_sub(k), 0.065) * niv["sub"] if on("sub") else zero
-    irL, irR = build_ir(0, seed), build_ir(1, seed)
+    rt60 = 10.0 if esp else 6.0                                  # cola más larga = más "espacial"
+    ir_kw = dict(rt60=rt60, lp_hz=7500, hp_hz=260, ataque=0.28) if esp else dict(rt60=rt60)   # espacial: cola aireada, sin graves, florece
+    irL, irR = build_ir(0, seed, **ir_kw), build_ir(1, seed, **ir_kw)
 
-    wL = reverb(0.6 * padL + 0.5 * airL + 6.0 * shL, irR)
-    wR = reverb(0.6 * padR + 0.5 * airR + 6.0 * shR, irL)
-    wL = norm_rms(wL, 0.09) * cfg["espacio"] if np.any(wL) else wL
-    wR = norm_rms(wR, 0.09) * cfg["espacio"] if np.any(wR) else wR
+    padsend = 1.0 if esp else 0.6
+    up = (lambda x: 0.55 * oct_up(x)) if esp else (lambda x: 0.0)    # shimmer: octava arriba dentro de la reverb
+    wL = reverb(padsend * padL + up(padL) + 0.5 * airL + 6.0 * shL, irR)
+    wR = reverb(padsend * padR + up(padR) + 0.5 * airR + 6.0 * shR, irL)
+    if esp:                                                      # pre-delay de 35 ms (circular): separa seco y cola
+        wL, wR = np.roll(wL, int(0.035 * SR)), np.roll(wR, int(0.035 * SR))
+    wet = 0.15 if esp else 0.09
+    wL = norm_rms(wL, wet) * cfg["espacio"] if np.any(wL) else wL
+    wR = norm_rms(wR, wet) * cfg["espacio"] if np.any(wR) else wR
 
     pan = 0.5 * cfg["movimiento_viento"] * lfo(1, 0.0)
     Lo = padL + airL * (1 - pan) + sub + wL
     Ro = padR + airR * (1 + pan) + sub + wR
 
-    if on("cuerdas") or on("campanitas"):
-        dL, dR, sL, sR = build_events(k, niv["cuerdas"], niv["campanitas"], seed)
+    if on("cuerdas") or on("campanitas") or on("guitarra"):
+        dL, dR, sL, sR = build_events(k, niv["cuerdas"], niv["campanitas"], seed, niv["guitarra"])
         ref = 0.13 * 0.55
         e = max(cfg["espacio"], 0.25)
         Lo += ref * (dL + 0.9 * e * reverb(sL, irR))
@@ -588,7 +732,7 @@ def render_loop(cfg, outdir, nombre):
     seed = cfg["semilla"]
     k = 2 ** (semitonos(cfg["tonalidad"]) / 12.0)
     print(f"LOOP · {cfg['tonalidad']} · {L} s · semilla {seed} · {cfg['volumen']:g} dBFS · preset '{cfg['preset']}'"
-          f" · hueco voz {cfg['hueco_voz']:g} dB · dinámica {cfg['dinamica']:g}")
+          f" · pad {cfg['pad']} · hueco voz {cfg['hueco_voz']:g} dB · dinámica {cfg['dinamica']:g}")
     st = componer_musica(cfg, seed, k)
     bombo, info = componer_bombo(cfg, seed)
     if bombo is not None:
@@ -683,6 +827,8 @@ def main(argv=None):
     ap.add_argument("--fundido-in", dest="fundido_in", type=float, help="(sesión) segundos de entrada suave")
     ap.add_argument("--fundido-out", dest="fundido_out", type=float, help="(sesión) segundos de salida suave")
     ap.add_argument("--acorde-fijo", dest="acorde_fijo", action="store_true", help="(sesión) no cambiar de acorde")
+    ap.add_argument("--pad-tipo", dest="pad_tipo", choices=["clasico", "espacial"],
+                    help="sonido del pad: clasico (órgano) | espacial (ancho y gordo). Por defecto el del preset")
     ap.add_argument("--tonalidad", help="C, C#, D, ... B")
     ap.add_argument("--volumen", type=float, help="dBFS medio (-40 a -14). Por defecto -26")
     ap.add_argument("--semilla", type=int, help="otra versión del mismo tema (0 = la original)")
@@ -709,6 +855,8 @@ def main(argv=None):
 
     cfg = dict(CONFIG)
     cfg["niveles"] = dict(CONFIG.get("niveles") or {})
+    if a.pad_tipo is not None:
+        cfg["pad"] = a.pad_tipo
     for key in ("preset", "duracion", "sesion", "fundido_in", "fundido_out", "tonalidad", "volumen", "semilla",
                 "hueco_voz", "dinamica", "brillo", "espacio", "movimiento_viento", "bombo_bpm", "bombo_patron",
                 "bombo_difuso", "previa"):
