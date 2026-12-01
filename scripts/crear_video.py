@@ -218,7 +218,7 @@ def main():
             a.foto = str(RAIZ / "foto" / "avatar_circulo.png")
     cardo = RAIZ / "fuentes" / "Cardo"
     fuente_badge = a.fuente or (str(cardo / "Cardo-Regular.ttf") if (cardo / "Cardo-Regular.ttf").exists() else None)
-    fuente_mini = a.fuente or (str(cardo / "Cardo-Bold.ttf") if (cardo / "Cardo-Bold.ttf").exists() else None)
+    fuente_mini = a.fuente   # si es None, miniatura.py elige la fuente según --estilo
     if not a.fondo_miniatura:
         limpio = RAIZ / "fondos" / f"{estilo}_limpio.png"
         a.fondo_miniatura = str(limpio) if limpio.exists() else None
@@ -336,7 +336,7 @@ def main():
     if a.palabra:
         mini = salida / nombre_mini
         cmd = [sys.executable, AQUI / "miniatura.py", a.fondo_miniatura or fondo, a.palabra,
-               "--salida", mini]
+               "--salida", mini, "--estilo", estilo]
         if fuente_mini:
             cmd += ["--fuente", fuente_mini]
         correr(cmd, "Generando miniatura")

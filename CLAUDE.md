@@ -27,7 +27,9 @@ subtítulo) en cada video.
   `|`; si es largo se parte y/o achica solo. `reparar_marca()` tapa una marca
   residual en `dia_limpio.png`.
 - Tipografías: título Cardo; subtítulos Aileron (ambos estilos); marca "meditawork"
-  en Raleway ("medita" Bold + "work" Regular); miniatura Cardo Bold; insignia Cardo.
+  en Raleway ("medita" Bold + "work" Regular); miniatura Segoe UI Bold de Windows en día (no
+  redistribuible: se lee de C:\Windows\Fonts, respaldo Cardo Bold) y Quicksand Medium en noche
+  (estática, instanciada de la variable de Google Fonts; `miniatura.py --estilo`); insignia Cardo.
 - Fondo animado con zoom lento + insignia con foto: para variar el contenido y
   no parecer imagen estática repetitiva (política de contenido inauténtico de YouTube).
 

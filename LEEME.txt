@@ -14,7 +14,7 @@ ESTRUCTURA
   scripts\             crear_video.py, fondo.py, miniatura.py
   fondos\              noche_limpio.png, dia_limpio.png   (fondos de Canva SIN texto)
   foto\                avatar_circulo.png
-  fuentes\             Cardo, Aileron y Raleway
+  fuentes\             Cardo, Aileron, Raleway y Quicksand
   music\               música de fondo (meditacion_loop.py y los .wav)
   LEEME.txt
 
@@ -107,3 +107,7 @@ MINIATURA SOLA
 Se guarda en .\listo\miniatura-<palabras>.png. Acepta varias palabras: se
 reparten solas en hasta 3 líneas; con | forzás el salto. Conviene no pasar de
 3 o 4 palabras.
+
+Fuente: estilo noche (meditación) usa Quicksand, más suave; estilo día usa
+Segoe UI Bold (la de Windows). Se elige sola: noche si el fondo tiene "noche" en el nombre. Para
+forzarla: --estilo noche o --estilo dia (o --fuente RUTA.ttf para otra).

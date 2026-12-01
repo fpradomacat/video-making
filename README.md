@@ -42,7 +42,7 @@ Documentación completa de opciones en [`LEEME.txt`](LEEME.txt).
 scripts/    scripts de Python
 fondos/     fondos limpios (sin texto) exportados de Canva
 foto/       avatar circular para la insignia
-fuentes/    Cardo, Aileron, Raleway
+fuentes/    Cardo, Aileron, Raleway, Quicksand
 music/      música de fondo (los .wav no se suben a Git)
 ```
 

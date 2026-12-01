@@ -29,6 +29,14 @@ RAIZ = AQUI.parent if AQUI.name.lower() == "scripts" else AQUI
 ANCHO, ALTO = 1280, 720
 EXT_VIDEO = {".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v"}
 
+# Fuente por estilo (la primera que exista): noche (meditación) más suave y
+# redondeada; día, Segoe UI Bold de Windows (no se puede redistribuir, por eso
+# no está en fuentes\), con Cardo Bold de respaldo.
+FUENTE_ESTILO = {
+    "noche": [RAIZ / "fuentes" / "Quicksand" / "Quicksand-Medium.ttf"],
+    "dia": [Path("C:/Windows/Fonts/segoeuib.ttf"), RAIZ / "fuentes" / "Cardo" / "Cardo-Bold.ttf"],
+}
+
 # Fuentes de respaldo comunes (Windows / Linux / macOS)
 FUENTES_RESPALDO = [
     "C:/Windows/Fonts/segoeuib.ttf",
@@ -145,7 +153,10 @@ def main():
     p.add_argument("fuente_img", help="Imagen o video de fondo")
     p.add_argument("palabra", help="Palabra o frase corta. Se divide sola en hasta 3 líneas; usá | para forzar saltos")
     p.add_argument("--salida", help="Archivo de salida (default: listo/miniatura-<palabras>.png en la carpeta actual)")
-    p.add_argument("--fuente", help="Ruta a un .ttf/.otf (tu tipografía de marca)")
+    p.add_argument("--fuente", help="Ruta a un .ttf/.otf (si se omite, la del estilo)")
+    p.add_argument("--estilo", choices=["noche", "dia"],
+                   help="Elige la fuente: noche = Quicksand (meditación), dia = Segoe UI Bold. "
+                        "Default: noche si el archivo de fondo tiene 'noche' en el nombre, si no dia")
     p.add_argument("--color", default="#FFFFFF", help="Color del texto (default blanco)")
     p.add_argument("--tiempo", type=float, default=3.0, help="Segundo del video del que sacar el frame")
     p.add_argument("--oscurecer", type=float, default=0.25,
@@ -169,8 +180,8 @@ def main():
         img = ImageEnhance.Brightness(img).enhance(1 - min(a.oscurecer, 0.9))
 
     if not a.fuente:
-        cb = RAIZ / "fuentes" / "Cardo" / "Cardo-Bold.ttf"
-        a.fuente = str(cb) if cb.exists() else None
+        estilo = a.estilo or ("noche" if "noche" in src.stem.lower() else "dia")
+        a.fuente = next((str(c) for c in FUENTE_ESTILO[estilo] if c.exists()), None)
     texto = a.palabra.upper() if a.mayusculas else a.palabra
     lineas, f, alto_l = ajustar_texto(texto, a.fuente, int(ANCHO * a.ancho_texto), int(ALTO * 0.7), 400)
 
