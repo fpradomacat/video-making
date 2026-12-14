@@ -100,14 +100,22 @@ OPCIONES ÚTILES
 MINIATURA SOLA
 --------------
 
-  D:\Videos\03-VIDEO_MAKING\miniatura.bat D:\Videos\03-VIDEO_MAKING\fondos\noche_limpio.png "CALMA" --mayusculas
+  D:\Videos\03-VIDEO_MAKING\miniatura.bat D:\Videos\03-VIDEO_MAKING\fondos\noche_limpio.png "Calma"
 
   D:\Videos\03-VIDEO_MAKING\miniatura.bat D:\Videos\03-VIDEO_MAKING\fondos\noche_limpio.png "Respirá|y soltá"
 
-Se guarda en .\listo\miniatura-<palabras>.png. Acepta varias palabras: se
-reparten solas en hasta 3 líneas; con | forzás el salto. Conviene no pasar de
-3 o 4 palabras.
+Se guarda en .\listo\miniatura-<palabras>.png. El título pasa solo a
+MAYÚSCULAS (--mayusculas ya no hace falta, pero sigue funcionando). Con | forzás
+el salto de línea. Conviene no pasar de 3 o 4 palabras.
 
-Fuente: estilo noche (meditación) usa Quicksand, más suave; estilo día usa
-Segoe UI Bold (la de Windows). Se elige sola: noche si el fondo tiene "noche" en el nombre. Para
-forzarla: --estilo noche o --estilo dia (o --fuente RUTA.ttf para otra).
+Estilo noche (meditación): título en Aileron Bold, hasta 170 px y 2 líneas.
+Debajo agrega siempre "meditación guiada" en minúsculas (Aileron Regular, la
+mitad del tamaño del título y nunca menos de 64 px), a unos 50 px. Si el título
+ya dice "meditación guiada", se le quita para no repetirlo.
+
+Estilo día (charla): Segoe UI Bold (la de Windows), tamaño automático, hasta
+3 líneas, sin subtítulo.
+
+El estilo se elige solo: noche si el fondo tiene "noche" en el nombre. Para
+forzarlo: --estilo noche o --estilo dia. --fuente RUTA.ttf cambia la fuente del
+título (el subtítulo de noche sigue en Aileron).

@@ -27,9 +27,15 @@ subtítulo) en cada video.
   `|`; si es largo se parte y/o achica solo. `reparar_marca()` tapa una marca
   residual en `dia_limpio.png`.
 - Tipografías: título Cardo; subtítulos Aileron (ambos estilos); marca "meditawork"
-  en Raleway ("medita" Bold + "work" Regular); miniatura Segoe UI Bold de Windows en día (no
-  redistribuible: se lee de C:\Windows\Fonts, respaldo Cardo Bold) y Quicksand Medium en noche
-  (estática, instanciada de la variable de Google Fonts; `miniatura.py --estilo`); insignia Cardo.
+  en Raleway ("medita" Bold + "work" Regular); insignia Cardo.
+- `miniatura.py`: título siempre en MAYÚSCULAS (`--mayusculas` queda sin efecto, por
+  compatibilidad); fondo, blanco, oscurecido y sombra iguales en ambos estilos.
+  Día: Segoe UI Bold de Windows (no redistribuible: se lee de C:\Windows\Fonts, respaldo
+  Cardo Bold), tamaño automático hasta 3 líneas, sin subtítulo. Noche: título Aileron Bold
+  (máx. 170 px, 2 líneas; `--fuente` lo cambia) + "meditación guiada" fijo debajo en
+  Aileron Regular (mitad del título, mín. 64 px, ~50 px de separación medida en tinta);
+  el bloque se centra en vertical y se quita "meditación guiada" del título si viene.
+  Quicksand quedó en `fuentes/` pero ya no se usa.
 - Fondo animado con zoom lento + insignia con foto: para variar el contenido y
   no parecer imagen estática repetitiva (política de contenido inauténtico de YouTube).
 

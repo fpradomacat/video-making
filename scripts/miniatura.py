@@ -10,9 +10,14 @@ Ejemplos:
   python miniatura.py fondo.png "CALMA"
   python miniatura.py loop.mp4 "RESPIRA" --tiempo 5
   python miniatura.py fondo.png "FOCO" --fuente "C:/Windows/Fonts/arialbd.ttf" --salida foco.jpg
-  python miniatura.py fondo.png "calma" --mayusculas --oscurecer 0.35
+  python miniatura.py fondo.png "calma" --oscurecer 0.35
   python miniatura.py fondo.png "Cómo respirar mejor para dormir"      (varias palabras: se reparte solo en líneas)
   python miniatura.py fondo.png "Respirá|y soltá"                       (| fuerza el salto de línea)
+
+El título va siempre en MAYÚSCULAS (--mayusculas se acepta por compatibilidad).
+Estilo noche: título Aileron Bold (máx. 170 px, 2 líneas) y debajo, siempre,
+"meditación guiada" en Aileron Regular; si el título ya lo trae, se le quita.
+Estilo día: Segoe UI Bold, tamaño automático, hasta 3 líneas, sin subtítulo.
 """
 import argparse
 import re
@@ -29,13 +34,23 @@ RAIZ = AQUI.parent if AQUI.name.lower() == "scripts" else AQUI
 ANCHO, ALTO = 1280, 720
 EXT_VIDEO = {".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v"}
 
-# Fuente por estilo (la primera que exista): noche (meditación) más suave y
-# redondeada; día, Segoe UI Bold de Windows (no se puede redistribuir, por eso
+# Fuente del título por estilo (la primera que exista): noche (meditación),
+# Aileron Bold; día, Segoe UI Bold de Windows (no se puede redistribuir, por eso
 # no está en fuentes\), con Cardo Bold de respaldo.
+AILERON = RAIZ / "fuentes" / "Aileron"
 FUENTE_ESTILO = {
-    "noche": [RAIZ / "fuentes" / "Quicksand" / "Quicksand-Medium.ttf"],
+    "noche": [AILERON / "Aileron-Bold.otf"],
     "dia": [Path("C:/Windows/Fonts/segoeuib.ttf"), RAIZ / "fuentes" / "Cardo" / "Cardo-Bold.ttf"],
 }
+
+# Estilo noche: subtítulo fijo debajo del título
+SUBTITULO_NOCHE = "meditación guiada"
+FUENTE_SUBTITULO = AILERON / "Aileron-Regular.otf"
+TAM_MAX_NOCHE = 170       # tamaño máximo del título
+LINEAS_MAX_NOCHE = 2
+TAM_MIN_SUBTITULO = 64    # el subtítulo es la mitad del título, pero nunca menos que esto
+SEPARACION_SUBTITULO = 50  # px entre el pie del título y el subtítulo
+RE_MEDITACION_GUIADA = re.compile(r"medita[cç]i[oó]n\s+guiada", re.IGNORECASE)
 
 # Fuentes de respaldo comunes (Windows / Linux / macOS)
 FUENTES_RESPALDO = [
@@ -117,10 +132,10 @@ def ajustar_texto(texto, ruta, ancho_max, alto_max, tam_max, max_lineas=3):
     """
     d = ImageDraw.Draw(Image.new("RGB", (10, 10)))
     manual = [l.strip() for l in texto.replace("\\n", "|").split("|") if l.strip()]
-    if len(manual) > 1:
+    if 1 < len(manual) <= max_lineas:
         candidatos = [manual]
-    else:
-        palabras = texto.split()
+    else:   # sin saltos manuales, o más de los permitidos: se reparte solo
+        palabras = " ".join(manual).split()
         candidatos = [[" ".join(l) for l in partir_en_lineas(palabras, k)]
                       for k in range(1, min(max_lineas, len(palabras)) + 1)]
 
@@ -140,6 +155,14 @@ def ajustar_texto(texto, ruta, ancho_max, alto_max, tam_max, max_lineas=3):
     return lineas, cargar_fuente(ruta, tam), int(tam * 1.08)
 
 
+def quitar_meditacion_guiada(texto: str) -> str:
+    """'Descansar - Meditación guiada' -> 'Descansar' (el subtítulo ya lo dice)."""
+    t = RE_MEDITACION_GUIADA.sub(" ", texto)
+    t = re.sub(r"\s*\|\s*(\|\s*)+", "|", t)            # '||' que quedan vacíos
+    t = re.sub(r"[ \t]+", " ", t)
+    return t.strip(" \t|-–—:·,.;")
+
+
 def slug(texto: str) -> str:
     """'Respirá|y soltá' -> 'respira_y_solta' (minúsculas, sin acentos, guiones bajos)."""
     t = unicodedata.normalize("NFKD", texto.replace("|", " ").replace("\\n", " "))
@@ -153,9 +176,9 @@ def main():
     p.add_argument("fuente_img", help="Imagen o video de fondo")
     p.add_argument("palabra", help="Palabra o frase corta. Se divide sola en hasta 3 líneas; usá | para forzar saltos")
     p.add_argument("--salida", help="Archivo de salida (default: listo/miniatura-<palabras>.png en la carpeta actual)")
-    p.add_argument("--fuente", help="Ruta a un .ttf/.otf (si se omite, la del estilo)")
+    p.add_argument("--fuente", help="Ruta a un .ttf/.otf para el título (si se omite, la del estilo)")
     p.add_argument("--estilo", choices=["noche", "dia"],
-                   help="Elige la fuente: noche = Quicksand (meditación), dia = Segoe UI Bold. "
+                   help="noche = Aileron Bold + 'meditación guiada' (meditación), dia = Segoe UI Bold. "
                         "Default: noche si el archivo de fondo tiene 'noche' en el nombre, si no dia")
     p.add_argument("--color", default="#FFFFFF", help="Color del texto (default blanco)")
     p.add_argument("--tiempo", type=float, default=3.0, help="Segundo del video del que sacar el frame")
@@ -165,7 +188,8 @@ def main():
                    help="Fracción del ancho que puede ocupar el texto (default 0.80)")
     p.add_argument("--posicion", type=float, default=0.5,
                    help="Altura vertical del texto, 0 arriba y 1 abajo (default 0.5)")
-    p.add_argument("--mayusculas", action="store_true", help="Pasar la palabra a mayúsculas")
+    p.add_argument("--mayusculas", action="store_true",
+                   help="Sin efecto: el título ya va siempre en mayúsculas (se acepta por compatibilidad)")
     a = p.parse_args()
 
     src = Path(a.fuente_img)
@@ -179,21 +203,48 @@ def main():
     if a.oscurecer > 0:
         img = ImageEnhance.Brightness(img).enhance(1 - min(a.oscurecer, 0.9))
 
+    estilo = a.estilo or ("noche" if "noche" in src.stem.lower() else "dia")
     if not a.fuente:
-        estilo = a.estilo or ("noche" if "noche" in src.stem.lower() else "dia")
         a.fuente = next((str(c) for c in FUENTE_ESTILO[estilo] if c.exists()), None)
-    texto = a.palabra.upper() if a.mayusculas else a.palabra
-    lineas, f, alto_l = ajustar_texto(texto, a.fuente, int(ANCHO * a.ancho_texto), int(ALTO * 0.7), 400)
+    noche = estilo == "noche"
+    texto = quitar_meditacion_guiada(a.palabra) if noche else a.palabra
+    if not texto.replace("|", "").strip():
+        sys.exit("El título quedó vacío (¿era solo 'meditación guiada'?).")
+    texto = texto.upper()   # siempre en mayúsculas (--mayusculas queda por compatibilidad)
 
-    # Sombra suave para legibilidad
     capa = Image.new("RGBA", (ANCHO, ALTO), (0, 0, 0, 0))
     d = ImageDraw.Draw(capa)
     cx, cy = ANCHO // 2, int(ALTO * a.posicion)
-    y0 = cy - (alto_l * (len(lineas) - 1)) // 2
-    for i, linea in enumerate(lineas):
-        y = y0 + i * alto_l
-        d.text((cx + 4, y + 6), linea, font=f, fill=(0, 0, 0, 140), anchor="mm")
-        d.text((cx, y), linea, font=f, fill=a.color, anchor="mm")
+
+    def escribir(x, y, t, fuente, anchor):
+        d.text((x + 4, y + 6), t, font=fuente, fill=(0, 0, 0, 140), anchor=anchor)   # sombra suave
+        d.text((x, y), t, font=fuente, fill=a.color, anchor=anchor)
+
+    if noche:
+        lineas, f, alto_l = ajustar_texto(texto, a.fuente, int(ANCHO * a.ancho_texto), int(ALTO * 0.6),
+                                          TAM_MAX_NOCHE, max_lineas=LINEAS_MAX_NOCHE)
+        tam_sub = max(TAM_MIN_SUBTITULO, round(f.size / 2))
+        try:
+            f_sub = ImageFont.truetype(str(FUENTE_SUBTITULO), tam_sub)
+        except OSError:
+            f_sub = cargar_fuente(None, tam_sub)
+        # Medidas reales de la tinta (respecto de la línea base) para centrar el bloque entero
+        arriba = f.getbbox(lineas[0], anchor="ls")[1]
+        abajo = max(f.getbbox(lineas[-1], anchor="ls")[3], 0)
+        sub_arriba, sub_abajo = f_sub.getbbox(SUBTITULO_NOCHE, anchor="ls")[1::2]
+        alto_titulo = (len(lineas) - 1) * alto_l + abajo - arriba
+        alto_bloque = alto_titulo + SEPARACION_SUBTITULO + (sub_abajo - sub_arriba)
+        top = cy - alto_bloque / 2
+        base0 = top - arriba                      # línea base de la primera línea
+        for i, linea in enumerate(lineas):
+            escribir(cx, base0 + i * alto_l, linea, f, "ms")
+        base_sub = top + alto_titulo + SEPARACION_SUBTITULO - sub_arriba
+        escribir(cx, base_sub, SUBTITULO_NOCHE, f_sub, "ms")
+    else:
+        lineas, f, alto_l = ajustar_texto(texto, a.fuente, int(ANCHO * a.ancho_texto), int(ALTO * 0.7), 400)
+        y0 = cy - (alto_l * (len(lineas) - 1)) // 2
+        for i, linea in enumerate(lineas):
+            escribir(cx, y0 + i * alto_l, linea, f, "mm")
     img = Image.alpha_composite(img.convert("RGBA"), capa).convert("RGB")
 
     if a.salida:
