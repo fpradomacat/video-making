@@ -1,74 +1,91 @@
 #!/usr/bin/env python3
 """
-miniatura.py - Genera una miniatura de YouTube (1280x720) a partir de una
-imagen o un video, escribiendo una palabra grande en el centro.
+miniatura.py - Genera la miniatura de YouTube (PNG 1280x720) de meditawork.
 
-Requisitos: Python 3, Pillow (pip install pillow) y ffmpeg en el PATH
-(ffmpeg solo se usa si la fuente es un video).
+Requisitos: Python 3 y Pillow (pip install pillow). ffmpeg solo si el fondo es un video.
 
-Ejemplos:
-  python miniatura.py fondo.png "CALMA"
-  python miniatura.py loop.mp4 "RESPIRA" --tiempo 5
-  python miniatura.py fondo.png "FOCO" --fuente "C:/Windows/Fonts/arialbd.ttf" --salida foco.jpg
-  python miniatura.py fondo.png "calma" --oscurecer 0.35
-  python miniatura.py fondo.png "Cómo respirar mejor para dormir"      (varias palabras: se reparte solo en líneas)
-  python miniatura.py fondo.png "Respirá|y soltá"                       (| fuerza el salto de línea)
+Uso:
+  python miniatura.py --tipo charla --titulo "Estados|alterados" --subtitulo "sin sustancias"
+  python miniatura.py --tipo meditacion --titulo "Soltar" --subtitulo "antes de dormir"
 
-El título va siempre en MAYÚSCULAS (--mayusculas se acepta por compatibilidad).
-Estilo noche: título Aileron Bold (máx. 170 px, 2 líneas) y debajo, siempre,
-"meditación guiada" en Aileron Regular; si el título ya lo trae, se le quita.
-Estilo día: Segoe UI Bold, tamaño automático, hasta 3 líneas, sin subtítulo.
+  - El título tiene 1 o 2 líneas: separalas con | (o con " / ").
+  - charla:     fondo dia_limpio.png + degradado oscuro + foto en círculo, etiqueta "CHARLA".
+  - meditacion: fondo noche_limpio.png, etiqueta "MEDITACIÓN GUIADA".
+  - Si el título pasa de 820 px de ancho, se achica la letra.
+
+Forma vieja (la que usa crear_video.py), sigue funcionando:
+  python miniatura.py fondo.png "Título" --estilo noche|dia [--salida X]
+  (noche = meditacion, dia = charla; el archivo pasado se usa como fondo)
 """
 import argparse
 import re
 import subprocess
-import unicodedata
 import sys
 import tempfile
+import unicodedata
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont, ImageEnhance
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 AQUI = Path(__file__).resolve().parent
 RAIZ = AQUI.parent if AQUI.name.lower() == "scripts" else AQUI
 ANCHO, ALTO = 1280, 720
 EXT_VIDEO = {".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v"}
 
-# Fuente del título por estilo (la primera que exista): noche (meditación),
-# Aileron Bold; día, Segoe UI Bold de Windows (no se puede redistribuir, por eso
-# no está en fuentes\), con Cardo Bold de respaldo.
-AILERON = RAIZ / "fuentes" / "Aileron"
-FUENTE_ESTILO = {
-    "noche": [AILERON / "Aileron-Bold.otf"],
-    "dia": [Path("C:/Windows/Fonts/segoeuib.ttf"), RAIZ / "fuentes" / "Cardo" / "Cardo-Bold.ttf"],
+FUENTES = RAIZ / "fuentes"
+POPPINS = FUENTES / "Poppins"
+CRIMSON = FUENTES / "CrimsonText"
+F_ETIQUETA = POPPINS / "Poppins-Medium.ttf"
+F_LOGO_1 = POPPINS / "Poppins-Bold.ttf"       # "medita"
+F_LOGO_2 = POPPINS / "Poppins-Light.ttf"      # "work"
+F_TITULO = CRIMSON / "CrimsonText-Bold.ttf"
+F_SUBTITULO = CRIMSON / "CrimsonText-SemiBold.ttf"
+FOTO = RAIZ / "foto" / "avatar-actual.jpg"
+# Recorte cuadrado de la foto (x1, y1, x2, y2): centrado en la cara y dejando fuera del
+# círculo el fondo liso y los cortes rectos de la remera (abajo y a la izquierda).
+RECORTE_FOTO = (208, 190, 828, 810)
+
+CREMA = "#FFF7E8"
+DORADO = "#FFCD82"
+AZUL_ETIQUETA = "#103A48"
+SOMBRA = (0x00, 0x14, 0x1E, 170)   # 4 px abajo, desenfoque 8
+DEGRADADO = (0x06, 0x1C, 0x28)     # charla: alfa 110 a la izquierda, 0 al 85% del ancho
+ANCHO_MAX_TITULO = 820
+
+# Diseño por tipo. Títulos: (tamaño, x, [líneas base]) para 1 y 2 líneas.
+DISENO = {
+    "charla": {
+        "fondo": RAIZ / "fondos" / "dia_limpio.png",
+        "etiqueta": "CHARLA",
+        "titulo": {1: (160, 64, [450]), 2: (160, 64, [300, 450])},
+        "subtitulo": (84, 72, 550),
+        "degradado": True,
+        "foto": True,
+    },
+    "meditacion": {
+        "fondo": RAIZ / "fondos" / "noche_limpio.png",
+        "etiqueta": "MEDITACIÓN GUIADA",
+        # 2 líneas no viene en el diseño: 140 px, terminando en la línea base de 1 línea
+        # y dejando aire debajo de la etiqueta.
+        "titulo": {1: (270, 62, [390]), 2: (140, 62, [265, 390])},
+        "subtitulo": (100, 72, 505),
+        "degradado": False,
+        "foto": False,
+    },
 }
 
-# Estilo noche: subtítulo fijo debajo del título
-SUBTITULO_NOCHE = "meditación guiada"
-FUENTE_SUBTITULO = AILERON / "Aileron-Regular.otf"
-TAM_MAX_NOCHE = 170       # tamaño máximo del título
-LINEAS_MAX_NOCHE = 2
-TAM_MIN_SUBTITULO = 64    # el subtítulo es la mitad del título, pero nunca menos que esto
-SEPARACION_SUBTITULO = 50  # px entre el pie del título y el subtítulo
-RE_MEDITACION_GUIADA = re.compile(r"medita[cç]i[oó]n\s+guiada", re.IGNORECASE)
 
-# Fuentes de respaldo comunes (Windows / Linux / macOS)
-FUENTES_RESPALDO = [
-    "C:/Windows/Fonts/segoeuib.ttf",
-    "C:/Windows/Fonts/arialbd.ttf",
-    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-    "/Library/Fonts/Arial Bold.ttf",
-]
+def fuente(ruta: Path, tam: int) -> ImageFont.FreeTypeFont:
+    try:
+        return ImageFont.truetype(str(ruta), tam)
+    except OSError:
+        sys.exit(f"Falta la fuente {ruta} (ver LEEME.txt, sección MINIATURA).")
 
 
-def extraer_frame(video: Path, segundo: float) -> Image.Image:
+def extraer_frame(video: Path, segundo: float = 3.0) -> Image.Image:
     tmp = Path(tempfile.mkdtemp()) / "frame.png"
-    cmd = [
-        "ffmpeg", "-y", "-loglevel", "error",
-        "-ss", str(segundo), "-i", str(video),
-        "-frames:v", "1", str(tmp),
-    ]
-    subprocess.run(cmd, check=True)
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", str(segundo), "-i", str(video),
+                    "-frames:v", "1", str(tmp)], check=True)
     return Image.open(tmp).convert("RGB")
 
 
@@ -91,166 +108,148 @@ def cubrir(img: Image.Image, ancho: int, alto: int) -> Image.Image:
     return nuevo.crop((x, y, x + ancho, y + alto))
 
 
-def cargar_fuente(ruta: str | None, tam: int) -> ImageFont.FreeTypeFont:
-    candidatas = ([ruta] if ruta else []) + FUENTES_RESPALDO
-    for c in candidatas:
-        try:
-            return ImageFont.truetype(c, tam)
-        except OSError:
-            continue
-    sys.exit("No encontré ninguna fuente. Pasá una con --fuente RUTA.ttf")
+def degradado(img: Image.Image) -> Image.Image:
+    """Oscurece de izquierda (alfa 110) a derecha (alfa 0 al 85% del ancho)."""
+    fin = int(ANCHO * 0.85)
+    fila = Image.new("L", (ANCHO, 1))
+    fila.putdata([round(110 * (1 - x / fin)) if x < fin else 0 for x in range(ANCHO)])
+    capa = Image.new("RGBA", (ANCHO, ALTO), DEGRADADO + (0,))
+    capa.putalpha(fila.resize((ANCHO, ALTO)))
+    return Image.alpha_composite(img, capa)
 
 
-def partir_en_lineas(palabras, k):
-    """Reparte las palabras en k líneas minimizando la línea más larga (en caracteres)."""
-    n = len(palabras)
-    if k >= n:
-        return [[w] for w in palabras]
-    mejor, mejor_costo = None, None
-
-    def rec(i, restantes, actual):
-        nonlocal mejor, mejor_costo
-        if restantes == 1:
-            lineas = actual + [palabras[i:]]
-            costo = max(len(" ".join(l)) for l in lineas)
-            if mejor_costo is None or costo < mejor_costo:
-                mejor, mejor_costo = lineas, costo
-            return
-        for j in range(i + 1, n - restantes + 2):
-            rec(j, restantes - 1, actual + [palabras[i:j]])
-
-    rec(0, k, [])
-    return mejor
+def con_sombra(img: Image.Image, textos) -> Image.Image:
+    """textos: [(x, y_base, texto, fuente, color)]. Sombra #00141E 170/255, 4 px abajo, blur 8."""
+    mascara = Image.new("L", img.size, 0)
+    dm = ImageDraw.Draw(mascara)
+    for x, y, t, f, _ in textos:
+        dm.text((x, y + 4), t, font=f, fill=SOMBRA[3], anchor="ls")
+    sombra = Image.new("RGBA", img.size, SOMBRA[:3] + (0,))
+    sombra.putalpha(mascara.filter(ImageFilter.GaussianBlur(8)))
+    img = Image.alpha_composite(img, sombra)
+    d = ImageDraw.Draw(img)
+    for x, y, t, f, color in textos:
+        d.text((x, y), t, font=f, fill=color, anchor="ls")
+    return img
 
 
-def ajustar_texto(texto, ruta, ancho_max, alto_max, tam_max, max_lineas=3):
-    """Elige saltos de línea y tamaño de letra para que el texto sea lo más grande posible.
-
-    - Si el texto trae saltos manuales ('|' o '\\n'), se respetan.
-    - Si no, prueba con 1, 2 y 3 líneas y se queda con la que da letra más grande.
-    Devuelve (lineas, fuente, alto_de_linea).
-    """
-    d = ImageDraw.Draw(Image.new("RGB", (10, 10)))
-    manual = [l.strip() for l in texto.replace("\\n", "|").split("|") if l.strip()]
-    if 1 < len(manual) <= max_lineas:
-        candidatos = [manual]
-    else:   # sin saltos manuales, o más de los permitidos: se reparte solo
-        palabras = " ".join(manual).split()
-        candidatos = [[" ".join(l) for l in partir_en_lineas(palabras, k)]
-                      for k in range(1, min(max_lineas, len(palabras)) + 1)]
-
-    mejor = None
-    for lineas in candidatos:
-        tam = tam_max
-        while tam > 20:
-            f = cargar_fuente(ruta, tam)
-            alto_l = int(tam * 1.08)
-            ancho = max(d.textbbox((0, 0), l, font=f)[2] - d.textbbox((0, 0), l, font=f)[0] for l in lineas)
-            if ancho <= ancho_max and alto_l * len(lineas) <= alto_max:
-                break
-            tam -= 4
-        if mejor is None or tam > mejor[0]:   # empate: gana la de menos líneas
-            mejor = (tam, lineas)
-    tam, lineas = mejor
-    return lineas, cargar_fuente(ruta, tam), int(tam * 1.08)
+def etiqueta(img: Image.Image, texto: str):
+    """Píldora crema en (70,60), alto 68, radio 34, margen 28; Poppins Medium 34."""
+    f = fuente(F_ETIQUETA, 34)
+    x, y, alto, margen = 70, 60, 68, 28
+    ancho = round(f.getlength(texto)) + 2 * margen
+    # Supersampling x4 para que el borde redondeado quede suave
+    s = 4
+    pil = Image.new("RGBA", (ancho * s, alto * s), (0, 0, 0, 0))
+    ImageDraw.Draw(pil).rounded_rectangle((0, 0, ancho * s - 1, alto * s - 1), radius=34 * s, fill=CREMA)
+    img.alpha_composite(pil.resize((ancho, alto), Image.LANCZOS), (x, y))
+    # Centrado vertical por la tinta (son mayúsculas: sin descendentes)
+    arriba, abajo = f.getbbox(texto, anchor="ls")[1::2]
+    base = y + alto / 2 - (arriba + abajo) / 2
+    ImageDraw.Draw(img).text((x + margen, base), texto, font=f, fill=AZUL_ETIQUETA, anchor="ls")
 
 
-def quitar_meditacion_guiada(texto: str) -> str:
-    """'Descansar - Meditación guiada' -> 'Descansar' (el subtítulo ya lo dice)."""
-    t = RE_MEDITACION_GUIADA.sub(" ", texto)
-    t = re.sub(r"\s*\|\s*(\|\s*)+", "|", t)            # '||' que quedan vacíos
-    t = re.sub(r"[ \t]+", " ", t)
-    return t.strip(" \t|-–—:·,.;")
+def logo(img: Image.Image):
+    """'medita' Poppins Bold + 'work' Poppins Light, 38 px, en x=72, línea base 668."""
+    f1, f2 = fuente(F_LOGO_1, 38), fuente(F_LOGO_2, 38)
+    d = ImageDraw.Draw(img)
+    d.text((72, 668), "medita", font=f1, fill=CREMA, anchor="ls")
+    d.text((72 + f1.getlength("medita"), 668), "work", font=f2, fill=CREMA, anchor="ls")
+
+
+def foto_circular(img: Image.Image, ruta: Path, recorte=RECORTE_FOTO):
+    """Recorte cuadrado de la foto en un círculo de 300 px centrado en (1100,500), borde crema 10 px."""
+    if not ruta.exists():
+        sys.exit(f"Falta la foto: {ruta}")
+    diam, borde, cx, cy, s = 300, 10, 1100, 500, 4
+    cara = Image.open(ruta).convert("RGB").crop(recorte).resize((diam * s, diam * s), Image.LANCZOS)
+    mascara = Image.new("L", (diam * s, diam * s), 0)
+    ImageDraw.Draw(mascara).ellipse((0, 0, diam * s - 1, diam * s - 1), fill=255)
+    circulo = Image.new("RGBA", (diam * s, diam * s), (0, 0, 0, 0))
+    circulo.paste(cara, (0, 0), mascara)
+    # El borde va por dentro: el círculo entero mide 300 px
+    ImageDraw.Draw(circulo).ellipse((0, 0, diam * s - 1, diam * s - 1), outline=CREMA, width=borde * s)
+    img.alpha_composite(circulo.resize((diam, diam), Image.LANCZOS), (cx - diam // 2, cy - diam // 2))
+
+
+def lineas_titulo(titulo: str):
+    lineas = [l.strip() for l in re.split(r"\||\\n| / ", titulo) if l.strip()]
+    if not 1 <= len(lineas) <= 2:
+        sys.exit("El título tiene que tener 1 o 2 líneas (separadas con |).")
+    return lineas
+
+
+def fuente_titulo(lineas, tam):
+    """Achica la letra hasta que la línea más ancha entre en 820 px."""
+    while True:
+        f = fuente(F_TITULO, tam)
+        if max(f.getlength(l) for l in lineas) <= ANCHO_MAX_TITULO or tam <= 40:
+            return f
+        tam -= 2
+
+
+def generar(tipo, titulo, subtitulo="", fondo=None, foto=FOTO, recorte=RECORTE_FOTO) -> Image.Image:
+    dis = DISENO[tipo]
+    fondo = Path(fondo) if fondo else dis["fondo"]
+    if not fondo.exists():
+        sys.exit(f"No existe el fondo: {fondo}")
+    img = extraer_frame(fondo) if fondo.suffix.lower() in EXT_VIDEO else Image.open(fondo).convert("RGB")
+    img = cubrir(reparar_marca(img), ANCHO, ALTO).convert("RGBA")
+    if dis["degradado"]:
+        img = degradado(img)
+    if dis["foto"]:
+        foto_circular(img, Path(foto), recorte)
+
+    lineas = lineas_titulo(titulo)
+    tam, x, bases = dis["titulo"][len(lineas)]
+    f = fuente_titulo(lineas, tam)
+    textos = [(x, y, l, f, CREMA) for l, y in zip(lineas, bases)]
+    if subtitulo:
+        tam_s, xs, ys = dis["subtitulo"]
+        textos.append((xs, ys, subtitulo, fuente(F_SUBTITULO, tam_s), DORADO))
+    img = con_sombra(img, textos)
+
+    etiqueta(img, dis["etiqueta"])
+    logo(img)
+    return img.convert("RGB")
 
 
 def slug(texto: str) -> str:
     """'Respirá|y soltá' -> 'respira_y_solta' (minúsculas, sin acentos, guiones bajos)."""
-    t = unicodedata.normalize("NFKD", texto.replace("|", " ").replace("\\n", " "))
+    t = unicodedata.normalize("NFKD", texto.replace("|", " ").replace("/", " "))
     t = "".join(c for c in t if not unicodedata.combining(c)).lower()
     t = re.sub(r"[^a-z0-9]+", "_", t).strip("_")
     return t or "sin_texto"
 
 
 def main():
-    p = argparse.ArgumentParser(description="Miniatura de YouTube con una palabra.")
-    p.add_argument("fuente_img", help="Imagen o video de fondo")
-    p.add_argument("palabra", help="Palabra o frase corta. Se divide sola en hasta 3 líneas; usá | para forzar saltos")
-    p.add_argument("--salida", help="Archivo de salida (default: listo/miniatura-<palabras>.png en la carpeta actual)")
-    p.add_argument("--fuente", help="Ruta a un .ttf/.otf para el título (si se omite, la del estilo)")
-    p.add_argument("--estilo", choices=["noche", "dia"],
-                   help="noche = Aileron Bold + 'meditación guiada' (meditación), dia = Segoe UI Bold. "
-                        "Default: noche si el archivo de fondo tiene 'noche' en el nombre, si no dia")
-    p.add_argument("--color", default="#FFFFFF", help="Color del texto (default blanco)")
-    p.add_argument("--tiempo", type=float, default=3.0, help="Segundo del video del que sacar el frame")
-    p.add_argument("--oscurecer", type=float, default=0.25,
-                   help="0 a 1: cuánto oscurecer el fondo para dar contraste (default 0.25)")
-    p.add_argument("--ancho-texto", type=float, default=0.80,
-                   help="Fracción del ancho que puede ocupar el texto (default 0.80)")
-    p.add_argument("--posicion", type=float, default=0.5,
-                   help="Altura vertical del texto, 0 arriba y 1 abajo (default 0.5)")
-    p.add_argument("--mayusculas", action="store_true",
-                   help="Sin efecto: el título ya va siempre en mayúsculas (se acepta por compatibilidad)")
+    p = argparse.ArgumentParser(description="Miniatura de YouTube de meditawork (PNG 1280x720).")
+    p.add_argument("fondo_viejo", nargs="?", help=argparse.SUPPRESS)    # forma vieja: fondo
+    p.add_argument("titulo_viejo", nargs="?", help=argparse.SUPPRESS)   # forma vieja: título
+    p.add_argument("--tipo", choices=["charla", "meditacion"], help="charla o meditacion")
+    p.add_argument("--titulo", help="1 o 2 líneas, separadas con |")
+    p.add_argument("--subtitulo", default="", help="1 línea")
+    p.add_argument("--fondo", help="Otro fondo (default: dia_limpio.png en charla, noche_limpio.png en meditación)")
+    p.add_argument("--foto", default=str(FOTO), help="Foto para el círculo de charla (default: foto/avatar-actual.jpg)")
+    p.add_argument("--recorte", help="Recorte cuadrado de la foto: X1,Y1,X2,Y2 (default: el de avatar-actual.jpg)")
+    p.add_argument("--salida", help="Archivo de salida (default: listo/miniatura-<titulo>.png en la carpeta actual)")
+    p.add_argument("--estilo", choices=["noche", "dia"], help=argparse.SUPPRESS)  # compatibilidad
+    for viejo in ("--fuente", "--color", "--tiempo", "--oscurecer", "--ancho-texto", "--posicion"):
+        p.add_argument(viejo, help=argparse.SUPPRESS)                           # aceptadas, sin efecto
+    p.add_argument("--mayusculas", action="store_true", help=argparse.SUPPRESS)
     a = p.parse_args()
 
-    src = Path(a.fuente_img)
-    if not src.exists():
-        sys.exit(f"No existe: {src}")
+    titulo = a.titulo or a.titulo_viejo
+    fondo = a.fondo or a.fondo_viejo
+    tipo = a.tipo or {"noche": "meditacion", "dia": "charla"}.get(a.estilo or "")
+    if not tipo and fondo:
+        tipo = "meditacion" if "noche" in Path(fondo).stem.lower() else "charla"
+    if not tipo or not titulo:
+        p.error("faltan --tipo y --titulo")
 
-    img = extraer_frame(src, a.tiempo) if src.suffix.lower() in EXT_VIDEO \
-        else Image.open(src).convert("RGB")
-    img = cubrir(reparar_marca(img), ANCHO, ALTO)
-
-    if a.oscurecer > 0:
-        img = ImageEnhance.Brightness(img).enhance(1 - min(a.oscurecer, 0.9))
-
-    estilo = a.estilo or ("noche" if "noche" in src.stem.lower() else "dia")
-    if not a.fuente:
-        a.fuente = next((str(c) for c in FUENTE_ESTILO[estilo] if c.exists()), None)
-    noche = estilo == "noche"
-    texto = quitar_meditacion_guiada(a.palabra) if noche else a.palabra
-    if not texto.replace("|", "").strip():
-        sys.exit("El título quedó vacío (¿era solo 'meditación guiada'?).")
-    texto = texto.upper()   # siempre en mayúsculas (--mayusculas queda por compatibilidad)
-
-    capa = Image.new("RGBA", (ANCHO, ALTO), (0, 0, 0, 0))
-    d = ImageDraw.Draw(capa)
-    cx, cy = ANCHO // 2, int(ALTO * a.posicion)
-
-    def escribir(x, y, t, fuente, anchor):
-        d.text((x + 4, y + 6), t, font=fuente, fill=(0, 0, 0, 140), anchor=anchor)   # sombra suave
-        d.text((x, y), t, font=fuente, fill=a.color, anchor=anchor)
-
-    if noche:
-        lineas, f, alto_l = ajustar_texto(texto, a.fuente, int(ANCHO * a.ancho_texto), int(ALTO * 0.6),
-                                          TAM_MAX_NOCHE, max_lineas=LINEAS_MAX_NOCHE)
-        tam_sub = max(TAM_MIN_SUBTITULO, round(f.size / 2))
-        try:
-            f_sub = ImageFont.truetype(str(FUENTE_SUBTITULO), tam_sub)
-        except OSError:
-            f_sub = cargar_fuente(None, tam_sub)
-        # Medidas reales de la tinta (respecto de la línea base) para centrar el bloque entero
-        arriba = f.getbbox(lineas[0], anchor="ls")[1]
-        abajo = max(f.getbbox(lineas[-1], anchor="ls")[3], 0)
-        sub_arriba, sub_abajo = f_sub.getbbox(SUBTITULO_NOCHE, anchor="ls")[1::2]
-        alto_titulo = (len(lineas) - 1) * alto_l + abajo - arriba
-        alto_bloque = alto_titulo + SEPARACION_SUBTITULO + (sub_abajo - sub_arriba)
-        top = cy - alto_bloque / 2
-        base0 = top - arriba                      # línea base de la primera línea
-        for i, linea in enumerate(lineas):
-            escribir(cx, base0 + i * alto_l, linea, f, "ms")
-        base_sub = top + alto_titulo + SEPARACION_SUBTITULO - sub_arriba
-        escribir(cx, base_sub, SUBTITULO_NOCHE, f_sub, "ms")
-    else:
-        lineas, f, alto_l = ajustar_texto(texto, a.fuente, int(ANCHO * a.ancho_texto), int(ALTO * 0.7), 400)
-        y0 = cy - (alto_l * (len(lineas) - 1)) // 2
-        for i, linea in enumerate(lineas):
-            escribir(cx, y0 + i * alto_l, linea, f, "mm")
-    img = Image.alpha_composite(img.convert("RGBA"), capa).convert("RGB")
-
-    if a.salida:
-        salida = Path(a.salida)
-    else:
-        salida = Path.cwd() / "listo" / f"miniatura-{slug(a.palabra)}.png"
+    recorte = tuple(int(v) for v in a.recorte.split(",")) if a.recorte else RECORTE_FOTO
+    img = generar(tipo, titulo, a.subtitulo, fondo, a.foto, recorte)
+    salida = Path(a.salida) if a.salida else Path.cwd() / "listo" / f"miniatura-{slug(titulo)}.png"
     salida.parent.mkdir(parents=True, exist_ok=True)
     img.save(salida, quality=92)
     print(f"Listo: {salida}")

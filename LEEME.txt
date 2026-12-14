@@ -13,8 +13,8 @@ ESTRUCTURA
   miniatura.bat
   scripts\             crear_video.py, fondo.py, miniatura.py
   fondos\              noche_limpio.png, dia_limpio.png   (fondos de Canva SIN texto)
-  foto\                avatar_circulo.png
-  fuentes\             Cardo, Aileron, Raleway y Quicksand
+  foto\                avatar_circulo.png (video), avatar-actual.jpg (miniatura de charla)
+  fuentes\             Cardo, Aileron, Raleway, Quicksand, Poppins y Crimson Text
   music\               música de fondo (meditacion_loop.py y los .wav)
   LEEME.txt
 
@@ -51,6 +51,10 @@ archivos se llaman <audio>_video.mp4 y <audio>_miniatura.jpg.
 
 Para dejar los resultados directamente en tus carpetas de salida, usá
 --salida, por ejemplo: --salida ..\..\02-EDITS
+
+La miniatura que hace crear_video usa --palabra como título (1 o 2 líneas con
+|) y el diseño según el modo, pero sin subtítulo. Si la querés con subtítulo,
+hacela aparte con miniatura.bat (ver MINIATURA SOLA) y reemplazá miniatura.jpg.
 
 
 MODOS
@@ -100,22 +104,41 @@ OPCIONES ÚTILES
 MINIATURA SOLA
 --------------
 
-  D:\Videos\03-VIDEO_MAKING\miniatura.bat D:\Videos\03-VIDEO_MAKING\fondos\noche_limpio.png "Calma"
+  D:\Videos\03-VIDEO_MAKING\miniatura.bat --tipo charla --titulo "Estados|alterados" --subtitulo "sin sustancias"
 
-  D:\Videos\03-VIDEO_MAKING\miniatura.bat D:\Videos\03-VIDEO_MAKING\fondos\noche_limpio.png "Respirá|y soltá"
+  D:\Videos\03-VIDEO_MAKING\miniatura.bat --tipo meditacion --titulo "Soltar" --subtitulo "antes de dormir"
 
-Se guarda en .\listo\miniatura-<palabras>.png. El título pasa solo a
-MAYÚSCULAS (--mayusculas ya no hace falta, pero sigue funcionando). Con | forzás
-el salto de línea. Conviene no pasar de 3 o 4 palabras.
+  Dentro de la carpeta del proyecto, pisando la que hizo crear_video:
+  D:\Videos\03-VIDEO_MAKING\miniatura.bat --tipo meditacion --titulo "Soltar" --subtitulo "antes de dormir" --salida listo\miniatura.jpg
 
-Estilo noche (meditación): título en Aileron Bold, hasta 170 px y 2 líneas.
-Debajo agrega siempre "meditación guiada" en minúsculas (Aileron Regular, la
-mitad del tamaño del título y nunca menos de 64 px), a unos 50 px. Si el título
-ya dice "meditación guiada", se le quita para no repetirlo.
+Opciones:
+--tipo charla|meditacion         Diseño (obligatorio en la forma nueva)
+--titulo "Línea 1|Línea 2"       1 o 2 líneas (también sirve " / ")
+--subtitulo "Texto"              1 línea, en dorado (opcional)
+--salida X.png                   Nombre del archivo (.png o .jpg)
+--fondo X.png                    Otro fondo (o un video: toma un cuadro)
+--foto X.jpg                     Otra foto para el círculo de charla
+--recorte X1,Y1,X2,Y2            Recorte cuadrado de esa foto, en píxeles
 
-Estilo día (charla): Segoe UI Bold (la de Windows), tamaño automático, hasta
-3 líneas, sin subtítulo.
+Se guarda en .\listo\miniatura-<titulo>.png (PNG 1280x720); con --salida X.png
+elegís otro nombre. El título va en 1 o 2 líneas: separalas con | (o con " / ").
+El subtítulo es 1 línea (si lo omitís, no se dibuja).
 
-El estilo se elige solo: noche si el fondo tiene "noche" en el nombre. Para
-forzarlo: --estilo noche o --estilo dia. --fuente RUTA.ttf cambia la fuente del
-título (el subtítulo de noche sigue en Aileron).
+charla:     fondo dia_limpio.png con degradado oscuro a la izquierda, etiqueta
+            "CHARLA", título Crimson Text Bold 160, subtítulo dorado y la foto
+            en un círculo con borde crema a la derecha.
+meditacion: fondo noche_limpio.png, etiqueta "MEDITACIÓN GUIADA", título
+            Crimson Text Bold 270 (140 si son 2 líneas) y subtítulo dorado.
+Las dos llevan el logo "meditawork" abajo a la izquierda (Poppins).
+
+Si una línea del título pasa de 820 px de ancho, la letra se achica sola.
+
+Foto: usa foto\avatar-actual.jpg con un recorte centrado en la cara. Para otra
+foto: --foto RUTA.jpg --recorte X1,Y1,X2,Y2 (un cuadrado, en píxeles de la foto).
+Otro fondo: --fondo RUTA.png.
+
+La forma vieja (fondo + palabra, la que usa crear_video) sigue andando:
+  miniatura.bat fondos\noche_limpio.png "Calma"
+elige meditación si el fondo tiene "noche" en el nombre (o --estilo noche|dia),
+pero no pone subtítulo. --fuente, --mayusculas y las demás opciones viejas se
+aceptan y no hacen nada.

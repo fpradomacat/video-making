@@ -28,14 +28,17 @@ subtítulo) en cada video.
   residual en `dia_limpio.png`.
 - Tipografías: título Cardo; subtítulos Aileron (ambos estilos); marca "meditawork"
   en Raleway ("medita" Bold + "work" Regular); insignia Cardo.
-- `miniatura.py`: título siempre en MAYÚSCULAS (`--mayusculas` queda sin efecto, por
-  compatibilidad); fondo, blanco, oscurecido y sombra iguales en ambos estilos.
-  Día: Segoe UI Bold de Windows (no redistribuible: se lee de C:\Windows\Fonts, respaldo
-  Cardo Bold), tamaño automático hasta 3 líneas, sin subtítulo. Noche: título Aileron Bold
-  (máx. 170 px, 2 líneas; `--fuente` lo cambia) + "meditación guiada" fijo debajo en
-  Aileron Regular (mitad del título, mín. 64 px, ~50 px de separación medida en tinta);
-  el bloque se centra en vertical y se quita "meditación guiada" del título si viene.
-  Quicksand quedó en `fuentes/` pero ya no se usa.
+- `miniatura.py`: diseño fijo con `--tipo charla|meditacion --titulo "L1|L2" --subtitulo`.
+  Coordenadas en `DISENO` (y = línea base, Pillow anchor "ls"). Título Crimson Text Bold
+  #FFF7E8, subtítulo Crimson Text SemiBold #FFCD82, sombra #00141E 170/255 4 px abajo
+  blur 8; se achica si una línea pasa de 820 px. Etiqueta en píldora (Poppins Medium) y
+  logo "medita" Poppins Bold + "work" Poppins Light. Charla: degradado #061C28 (110→0 al
+  85% del ancho) + foto `avatar-actual.jpg` en círculo de 300 px con borde de 10 px
+  incluido, recorte `RECORTE_FOTO` elegido a mano (la foto tiene fondo liso y la remera
+  cortada en recto abajo/izquierda). Meditación con 2 líneas: 140 px, bases 265/390
+  (no venía en el diseño). Acepta la forma vieja `fondo palabra --estilo` (la usa
+  crear_video.py, sin subtítulo); las opciones viejas se aceptan sin efecto. Poppins y
+  Crimson Text vienen de google/fonts (OFL). Quicksand ya no se usa.
 - Fondo animado con zoom lento + insignia con foto: para variar el contenido y
   no parecer imagen estática repetitiva (política de contenido inauténtico de YouTube).
 
