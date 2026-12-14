@@ -31,13 +31,14 @@ subtítulo) en cada video.
 - `miniatura.py`: diseño fijo con `--tipo charla|meditacion --titulo "L1|L2" --subtitulo`.
   Coordenadas en `DISENO` (y = línea base, Pillow anchor "ls"). Título Crimson Text Bold
   #FFF7E8, subtítulo Crimson Text SemiBold #FFCD82, sombra #00141E 170/255 4 px abajo
-  blur 8; se achica si una línea pasa de 820 px. Etiqueta en píldora (Poppins Medium) y
+  blur 8. Título tal cual (sin mayúsculas forzadas); sin `|`, si no entra en 820 px
+  prueba 2 líneas (corte más parejo) y elige lo que dé letra más grande; después achica. Etiqueta en píldora (Poppins Medium) y
   logo "medita" Poppins Bold + "work" Poppins Light. Charla: degradado #061C28 (110→0 al
   85% del ancho) + foto `avatar-actual.jpg` en círculo de 300 px con borde de 10 px
   incluido, recorte `RECORTE_FOTO` elegido a mano (la foto tiene fondo liso y la remera
   cortada en recto abajo/izquierda). Meditación con 2 líneas: 140 px, bases 265/390
   (no venía en el diseño). Acepta la forma vieja `fondo palabra --estilo` (la usa
-  crear_video.py, sin subtítulo); las opciones viejas se aceptan sin efecto. Poppins y
+  crear_video.py, sin subtítulo); las opciones viejas (incl. `--fuente`) se aceptan sin efecto. Poppins y
   Crimson Text vienen de google/fonts (OFL). Quicksand ya no se usa.
 - Fondo animado con zoom lento + insignia con foto: para variar el contenido y
   no parecer imagen estática repetitiva (política de contenido inauténtico de YouTube).

@@ -8,7 +8,8 @@ Uso:
   python miniatura.py --tipo charla --titulo "Estados|alterados" --subtitulo "sin sustancias"
   python miniatura.py --tipo meditacion --titulo "Soltar" --subtitulo "antes de dormir"
 
-  - El título tiene 1 o 2 líneas: separalas con | (o con " / ").
+  - El título tiene 1 o 2 líneas: separalas con | (o con " / "). Si no las separás
+    y no entra en una, se parte solo en 2.
   - charla:     fondo dia_limpio.png + degradado oscuro + foto en círculo, etiqueta "CHARLA".
   - meditacion: fondo noche_limpio.png, etiqueta "MEDITACIÓN GUIADA".
   - Si el título pasa de 820 px de ancho, se achica la letra.
@@ -188,6 +189,25 @@ def fuente_titulo(lineas, tam):
         tam -= 2
 
 
+def acomodar_titulo(lineas, disenos):
+    """Si el título viene en 1 línea con varias palabras, prueba también partirlo en 2
+    (el corte que deja la línea más ancha lo más corta posible) y se queda con lo que dé
+    letra más grande; si empatan, 1 línea. Devuelve (lineas, fuente, x, bases)."""
+    opciones = [lineas]
+    palabras = lineas[0].split()
+    if len(lineas) == 1 and len(palabras) > 1:
+        f = fuente(F_TITULO, 100)
+        cortes = [[" ".join(palabras[:i]), " ".join(palabras[i:])] for i in range(1, len(palabras))]
+        opciones.append(min(cortes, key=lambda c: max(f.getlength(l) for l in c)))
+    mejor = None
+    for ls in opciones:
+        tam, x, bases = disenos[len(ls)]
+        f = fuente_titulo(ls, tam)
+        if mejor is None or f.size > mejor[1].size:
+            mejor = (ls, f, x, bases)
+    return mejor
+
+
 def generar(tipo, titulo, subtitulo="", fondo=None, foto=FOTO, recorte=RECORTE_FOTO) -> Image.Image:
     dis = DISENO[tipo]
     fondo = Path(fondo) if fondo else dis["fondo"]
@@ -200,9 +220,7 @@ def generar(tipo, titulo, subtitulo="", fondo=None, foto=FOTO, recorte=RECORTE_F
     if dis["foto"]:
         foto_circular(img, Path(foto), recorte)
 
-    lineas = lineas_titulo(titulo)
-    tam, x, bases = dis["titulo"][len(lineas)]
-    f = fuente_titulo(lineas, tam)
+    lineas, f, x, bases = acomodar_titulo(lineas_titulo(titulo), dis["titulo"])
     textos = [(x, y, l, f, CREMA) for l, y in zip(lineas, bases)]
     if subtitulo:
         tam_s, xs, ys = dis["subtitulo"]

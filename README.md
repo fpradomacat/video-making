@@ -38,6 +38,8 @@ miniatura --tipo meditacion --titulo "Soltar" --subtitulo "antes de dormir" --sa
 
 `crear_video` también genera la miniatura (con `--palabra` como título, sin
 subtítulo); `miniatura.py` sigue aceptando esa forma vieja (`fondo palabra --estilo`).
+El título se escribe tal cual; si no entra en una línea se parte solo en 2
+(o elegís el corte con `|`).
 
 Documentación completa de opciones en [`LEEME.txt`](LEEME.txt).
 

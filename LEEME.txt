@@ -52,9 +52,12 @@ archivos se llaman <audio>_video.mp4 y <audio>_miniatura.jpg.
 Para dejar los resultados directamente en tus carpetas de salida, usá
 --salida, por ejemplo: --salida ..\..\02-EDITS
 
-La miniatura que hace crear_video usa --palabra como título (1 o 2 líneas con
-|) y el diseño según el modo, pero sin subtítulo. Si la querés con subtítulo,
-hacela aparte con miniatura.bat (ver MINIATURA SOLA) y reemplazá miniatura.jpg.
+La miniatura que hace crear_video usa --palabra como título, tal cual lo
+escribís (no lo pasa a mayúsculas), con el diseño según el modo y sin
+subtítulo. Si la frase no entra en una línea se parte sola en 2; con | elegís
+vos el corte. --fuente solo cambia el texto de la foto, no la miniatura. Si la
+querés con subtítulo, hacela aparte con miniatura.bat (ver MINIATURA SOLA) y
+reemplazá miniatura.jpg.
 
 
 MODOS
@@ -113,7 +116,8 @@ MINIATURA SOLA
 
 Opciones:
 --tipo charla|meditacion         Diseño (obligatorio en la forma nueva)
---titulo "Línea 1|Línea 2"       1 o 2 líneas (también sirve " / ")
+--titulo "Línea 1|Línea 2"       1 o 2 líneas (también sirve " / "). Sin |, si
+                                 no entra en una línea se parte solo en 2
 --subtitulo "Texto"              1 línea, en dorado (opcional)
 --salida X.png                   Nombre del archivo (.png o .jpg)
 --fondo X.png                    Otro fondo (o un video: toma un cuadro)
@@ -131,7 +135,9 @@ meditacion: fondo noche_limpio.png, etiqueta "MEDITACIÓN GUIADA", título
             Crimson Text Bold 270 (140 si son 2 líneas) y subtítulo dorado.
 Las dos llevan el logo "meditawork" abajo a la izquierda (Poppins).
 
-Si una línea del título pasa de 820 px de ancho, la letra se achica sola.
+El título se escribe tal cual (mayúsculas y minúsculas como las pongas). Si
+no entra en 820 px de ancho, primero se parte solo en 2 líneas (cuando eso
+deja la letra más grande) y si hace falta se achica.
 
 Foto: usa foto\avatar-actual.jpg con un recorte centrado en la cara. Para otra
 foto: --foto RUTA.jpg --recorte X1,Y1,X2,Y2 (un cuadrado, en píxeles de la foto).

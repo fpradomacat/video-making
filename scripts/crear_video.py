@@ -181,7 +181,7 @@ def main():
     p.add_argument("--sin-foto", action="store_true", help="No superponer la foto")
     p.add_argument("--foto", help="Foto (se recorta en círculo). Default: foto/avatar_circulo.png junto a los scripts")
     p.add_argument("--texto-foto", default="Voz: Fede")
-    p.add_argument("--fuente", help="Ruta a un .ttf para el texto de la foto y la miniatura (default: primer .ttf/.otf de fuentes/)")
+    p.add_argument("--fuente", help="Ruta a un .ttf para el texto de la foto (default: Cardo). No afecta a la miniatura, que tiene su propio diseño")
     p.add_argument("--foto-inicio", type=float, default=3, help="Segundo en que aparece la primera vez (default 3)")
     p.add_argument("--foto-dur", type=float, default=6, help="Segundos visible cada vez (default 6)")
     p.add_argument("--foto-cada", type=float, default=None,
