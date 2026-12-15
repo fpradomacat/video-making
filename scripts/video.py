@@ -7,11 +7,12 @@ En la carpeta del proyecto (01-PROJECTS\\AAAA_MM_DD-slug) tiene que haber:
   video.json   los textos y opciones (ver ejemplo-video.json en la caja de herramientas)
 
 Hace, en orden:
+  0. Miniaturas primero (tardan segundos), una por elemento de "miniaturas":
+     listo\\miniatura-1.jpg, -2, ... para mirarlas mientras se arma el resto.
   1. Música de fondo (meditación por defecto; charla no lleva salvo que la pidas) con
      music/meditacion_loop.py, de la duración del audio. Se guarda como musica.wav y
      solo se vuelve a generar si cambian sus parámetros o la duración.
   2. Fondo con título/subtítulo, video mp4 con la música mezclada (crear_video.py).
-  3. Una miniatura por cada elemento de "miniaturas" (miniatura.py): listo\\miniatura-1.jpg, -2, ...
 
 Uso (desde la carpeta del proyecto, o pasándola como argumento):
   video
@@ -206,9 +207,12 @@ def main():
     salida = Path(cfg["video"].get("salida", "listo"))
     print(f"== video | {carpeta.name} | modo: {cfg['modo']}", flush=True)
 
+    # Las miniaturas van primero (tardan segundos) para poder mirarlas mientras se arma el video.
+    hacer_miniaturas(cfg, salida)
     if a.solo_miniaturas:
-        hacer_miniaturas(cfg, salida)
         return
+    if cfg["miniaturas"]:
+        print(f"   miniaturas listas en {(carpeta / salida).resolve()} (ya las podés mirar)", flush=True)
 
     audio = Path(cfg["audio"])
     if not audio.exists():
@@ -234,7 +238,6 @@ def main():
         cmd += ["--musica", preparar_musica(cfg["musica"], segundos)]
 
     correr(cmd)
-    hacer_miniaturas(cfg, salida)
     print(f"\nTodo listo en: {(carpeta / salida).resolve()}")
 
 
