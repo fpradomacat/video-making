@@ -188,6 +188,9 @@ def main():
                    help="Repetir cada N segundos. Default: 0 en meditación (inicio y final), 120 en charla")
     p.add_argument("--zoom", type=float, default=0.08, help="Zoom máximo del fondo, 0 = sin zoom (default 0.08)")
     p.add_argument("--calidad", type=int, default=20, help="CRF de x264, menor = mejor (default 20)")
+    p.add_argument("--musica", help="WAV de música de fondo para mezclar bajo la voz (tal cual, sin cambiar su volumen)")
+    p.add_argument("--musica-fundido", type=float, default=8,
+                   help="Segundos de salida suave de la música al final del video (default 8)")
     a = p.parse_args()
 
     # --- valores por defecto a partir de la carpeta de recursos -------------
@@ -320,11 +323,35 @@ def main():
             ultimo = sig
         print(f"   foto: aparece {len(wins)} vez/veces")
 
+    # música de fondo: se mezcla bajo la voz sin tocar el volumen de ninguna de las dos
+    # (la voz ya viene normalizada); un limitador solo evita picos por encima de 0 dB.
+    audio_map = "1:a"
+    if a.musica:
+        musica = Path(a.musica)
+        if not musica.exists():
+            sys.exit(f"No existe la música: {musica}")
+        idx = entradas.count("-i")
+        entradas += ["-i", musica]
+        fo = max(0.0, min(a.musica_fundido, total / 3))
+        canales = correr(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries",
+                          "stream=channels", "-of", "csv=p=0", audio_final], "Leyendo canales de la voz")
+        # voz mono: se copia igual a los dos canales (aformat la bajaría 3 dB al pasarla a estéreo)
+        voz = "pan=stereo|c0=c0|c1=c0," if canales.strip() == "1" else ""
+        partes.append(
+            f"[1:a]{voz}aformat=sample_rates=48000:channel_layouts=stereo[voz];"
+            f"[{idx}:a]aformat=sample_rates=48000:channel_layouts=stereo,atrim=0:{total:.3f},"
+            f"afade=t=out:st={total - fo:.3f}:d={fo:.3f}[mus];"
+            f"[voz][mus]amix=inputs=2:duration=first:normalize=0,"
+            f"alimiter=limit=0.966:level=disabled[mezcla]"
+        )
+        audio_map = "[mezcla]"
+        print(f"   música: {musica.name}")
+
     # 3) render ------------------------------------------------------------
     video = salida / nombre_video
     cmd = (
         ["ffmpeg", "-y", "-loglevel", "error", "-stats"] + entradas +
-        ["-filter_complex", ";".join(partes), "-map", f"[{ultimo}]", "-map", "1:a",
+        ["-filter_complex", ";".join(partes), "-map", f"[{ultimo}]", "-map", audio_map,
          "-t", f"{total:.3f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", str(a.calidad),
          "-r", str(FPS), "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
          "-movflags", "+faststart", video]

@@ -14,8 +14,20 @@ subtítulo) en cada video.
 - Los proyectos viven en `D:\Videos\01-PROJECTS\AAAA_MM_DD-slug`. Dentro: nombres
   cortos por rol; el video final lleva el nombre de la carpeta (con fecha).
 - Los scripts ubican recursos con `RAIZ` = carpeta padre de `scripts/`.
-- El entorno de Claude puede no tener terminal en su PC (solo bridge de archivos):
-  no se puede probar en Windows real; verificar en una réplica.
+- Claude puede correr los scripts en la PC (Windows, ffmpeg y auto-editor instalados).
+  Probar en una copia de la carpeta del proyecto (scratchpad), no en 01-PROJECTS.
+
+## Pipeline principal (video.py + video.json)
+- Flujo: el usuario graba, deja `audio.wav` (voz sola, ya a -16 LUFS) y `video.json`
+  en la carpeta y corre `video.bat`. El JSON lo arma a partir de la ficha de Notion
+  (base "Guiones YouTube"); el próximo paso es leer Notion directamente.
+- `video.py` hace `chdir` a la carpeta, valida claves (error con sugerencia si hay
+  typos), genera `musica.wav` con `music/meditacion_loop.py --sesion` (duración del
+  audio + 1 s) y la cachea con `musica.json` (parámetros + segundos); llama a
+  `crear_video.py --musica` y a `miniatura.py` por cada elemento de `miniaturas`
+  (`listo/miniatura-N.jpg`; JPG para no pasar los 2 MB de YouTube).
+- Música: meditación sí por defecto, charla no. Mezcla sin tocar niveles (amix
+  normalize=0) + alimiter sin auto-level; fundido final de 8 s.
 
 ## Decisiones de diseño
 - `crear_video.py`: `--modo meditacion|charla` obligatorio. Meditación: estilo

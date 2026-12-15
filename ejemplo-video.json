@@ -1,0 +1,20 @@
+{
+  "modo": "meditacion",
+  "notion": "https://app.notion.com/p/4367a7662d2a815cb30be56ad17fc579",
+  "fondo": {
+    "titulo": "Sentir tu respiración|como la primera vez",
+    "subtitulo": "Meditación guiada"
+  },
+  "miniaturas": [
+    { "titulo": "Sentir", "subtitulo": "tu respiración" },
+    { "titulo": "Aire", "subtitulo": "como la primera vez" },
+    { "titulo": "Explorar", "subtitulo": "tu respiración" }
+  ],
+  "musica": {
+    "preset": "bombo",
+    "bombo_patron": "corazon",
+    "bombo_bpm": 48,
+    "dinamica": 0.5,
+    "volumen": -26
+  }
+}

@@ -9,9 +9,11 @@ ESTRUCTURA
 ----------
 
 03-VIDEO_MAKING\
-  crear_video.bat      <- lanzadores (llaman a los scripts)
+  video.bat            <- lanzadores (llaman a los scripts); video.bat es el principal
+  crear_video.bat
   miniatura.bat
-  scripts\             crear_video.py, fondo.py, miniatura.py
+  ejemplo-video.json   modelo del video.json de cada proyecto
+  scripts\             video.py, crear_video.py, fondo.py, miniatura.py
   fondos\              noche_limpio.png, dia_limpio.png   (fondos de Canva SIN texto)
   foto\                avatar_circulo.png (video), avatar-actual.jpg (miniatura de charla)
   fuentes\             Cardo, Aileron, Raleway, Quicksand, Poppins y Crimson Text
@@ -31,8 +33,70 @@ UNA SOLA VEZ
    PATH de Windows (o llamá con la ruta completa).
 
 
-EN CADA VIDEO (dentro de la carpeta del proyecto)
--------------------------------------------------
+EN CADA VIDEO: LA FORMA CORTA (video.json)
+------------------------------------------
+
+En 01-PROJECTS\AAAA_MM_DD-slug\ dejá:
+  audio.wav    la voz, ya normalizada a -16 LUFS (sin música)
+  video.json   los textos y opciones (copialo de la ficha de Notion o de
+               ejemplo-video.json y ajustalo)
+
+y corré, dentro de la carpeta:
+
+  D:\Videos\03-VIDEO_MAKING\video.bat
+
+(o desde cualquier lado: video.bat D:\Videos\01-PROJECTS\AAAA_MM_DD-slug)
+
+Sale en listo\: AAAA_MM_DD-slug.mp4 y miniatura-1.jpg, miniatura-2.jpg, ...
+(una por cada elemento de "miniaturas"). En la carpeta quedan fondo.png,
+musica.wav y musica.json (la música solo se vuelve a generar si cambiás sus
+parámetros o el audio cambia de duración).
+
+Para rehacer solo las miniaturas: video.bat --solo-miniaturas
+
+video.json:
+
+  {
+    "modo": "meditacion",                       meditacion | charla (obligatorio)
+    "notion": "https://...",                    link a la ficha (solo referencia)
+    "audio": "audio.wav",                       opcional, default audio.wav
+    "fondo": {
+      "titulo": "Línea 1|Línea 2",              título del fondo del video
+      "subtitulo": "Meditación guiada"          opcionales: estilo, fuente_subtitulo, sombra
+    },
+    "miniaturas": [                             lista: una miniatura por elemento
+      { "titulo": "Sentir", "subtitulo": "tu respiración" },
+      { "titulo": "Aire" }                      opcionales: fondo, foto, recorte
+    ],
+    "musica": {                                 parámetros de music\meditacion_loop.py
+      "preset": "bombo",                        suave | bombo | drone | dormir | espacial
+      "bombo_patron": "corazon",                simple | corazon
+      "bombo_bpm": 48,
+      "dinamica": 0.5,
+      "volumen": -26,
+      "niveles": { "campanitas": 0.5 }          pad, sub, viento, cuerdas, campanitas,
+    },                                          guitarra, bombo (0 apaga, 1 normal, 2 doble)
+    "mantener": ["1:25-1:40"],                  tramos que no se cortan (charla)
+    "video": { "zoom": 0.05, "sin_foto": true } opciones de crear_video (ver abajo, con _ en
+  }                                             vez de -)
+
+Música:
+  - meditacion lleva música por defecto ("musica" ausente = preset suave);
+    charla no lleva salvo que pongas "musica".
+  - "musica": false = sin música.
+  - "musica": { "archivo": "sesion-bombo-D-630s.wav" } = usar un WAV que ya
+    tengas (ruta, o un nombre de la carpeta music\).
+  - Otros parámetros: tonalidad, semilla (otra versión), brillo, espacio,
+    movimiento_viento, bombo_difuso, hueco_voz, pad_tipo, acorde_fijo,
+    fundido_in, fundido_out. Ver: python music\meditacion_loop.py --help
+  - La música se mezcla tal cual bajo la voz (la voz no se toca) y se apaga
+    suave en los últimos 8 s ("video": {"musica_fundido": 8}).
+
+Si escribís mal una clave (ej. "bomob") el script avisa y no hace nada.
+
+
+EN CADA VIDEO: LA FORMA LARGA (dentro de la carpeta del proyecto)
+-----------------------------------------------------------------
 
 En 01-PROJECTS\AAAA_MM_DD-slug\ dejá audio.mp3, abrí una terminal ahí y corré:
 
@@ -102,6 +166,8 @@ OPCIONES ÚTILES
 --zoom 0.08                      Zoom máximo del fondo (0 = quieto)
 --nombre X                       Forzar el nombre de los archivos de salida
 --calidad 20                     Calidad del video (menor = mejor y más pesado)
+--musica X.wav                   Mezclar esa música bajo la voz (tal cual)
+--musica-fundido 8               Segundos de salida suave de la música al final
 
 
 MINIATURA SOLA

@@ -12,6 +12,7 @@ ubicación relativa, así que funcionan desde cualquier carpeta.
 
 | Script | Para qué |
 |---|---|
+| `scripts/video.py` | Todo en uno desde el `video.json` de la carpeta: genera la música (meditación), arma el mp4 y una miniatura por cada elemento de `miniaturas`. Ver `ejemplo-video.json`. |
 | `scripts/crear_video.py` | Audio → mp4 (fondo con zoom lento, insignia "Voz: Fede" que aparece y desaparece) + miniatura. En modo charla corta silencios con auto-editor. |
 | `scripts/fondo.py` | Genera el fondo 1920x1080 (título, subtítulo, marca "meditawork") a partir de fondos limpios. |
 | `scripts/miniatura.py` | Miniatura PNG 1280x720 de charla o meditación: etiqueta, título de 1–2 líneas, subtítulo, logo y, en charla, foto en círculo. |
@@ -20,6 +21,14 @@ ubicación relativa, así que funcionan desde cualquier carpeta.
 Los `.bat` de la raíz (`crear_video.bat`, `miniatura.bat`) son lanzadores.
 
 ## Uso rápido
+
+En la carpeta del proyecto, con `audio.wav` (voz a -16 LUFS) y `video.json`:
+
+```
+video
+```
+
+A mano, sin `video.json`:
 
 ```
 crear_video audio.mp3 --modo meditacion --titulo "Sentir sin cambiar nada" --palabra "CALMA"
