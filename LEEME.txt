@@ -130,7 +130,10 @@ MODOS
 * meditacion: estilo noche. NO corta silencios (se usa el audio tal cual de
   Audacity). Subtítulo por defecto: "Meditación guiada". La foto aparece al
   principio y cerca del final.
-* charla: estilo día. Corta silencios con auto-editor (--margin 0.2sec).
+* charla: estilo día. Corta con auto-editor solo los silencios de 1 s o más
+  y los deja en 0,6 s; las pausas cortas (respirar entre frases) quedan
+  intactas. Ajustable: --corte-minimo 1.5 (corta menos), --margen 0.4sec
+  (pausas más largas). En video.json: "video": {"corte_minimo": 1.5}.
   Sin subtítulo salvo que lo pongas. La foto aparece al principio y cada
   2 minutos.
 

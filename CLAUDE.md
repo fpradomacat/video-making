@@ -32,7 +32,13 @@ subtítulo) en cada video.
 ## Decisiones de diseño
 - `crear_video.py`: `--modo meditacion|charla` obligatorio. Meditación: estilo
   noche, SIN cortar silencios (los controla en Audacity; `--con-cortes` lo fuerza).
-  Charla: estilo día, auto-editor `--margin 0.2sec`; `--mantener DESDE-HASTA`
+  Charla: estilo día, auto-editor `--margin 0.3sec -tb 30 --edit audio:mincut=30`
+  (solo silencios >= 1 s, `--corte-minimo`; con 0.2sec y sin mincut cortaba ~150
+  respiraciones y el audio sonaba apurado y entrecortado); `--mantener DESDE-HASTA`
+  auto-editor solo exporta la línea de tiempo (`--export v3`; en cada clip `offset` =
+  posición en el original, `start` = en la salida) y `cortar_tramos()` corta con
+  ffmpeg (asplit + atrim + concat, fundidos de 5 ms). El audio que renderiza
+  auto-editor 29.0.5 salía corrupto (acelerado/saturado, sin correlación con el original).
   (repetible) conserva pausas largas vía `--add-in` (requiere unidades: `8s,14s`).
 - `fondo.py`: dibuja título/subtítulo/marca con Pillow (supersampling x4, kerning
   y tracking por carácter) replicando posiciones de Canva. Títulos de 2 líneas con

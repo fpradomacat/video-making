@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""
+r"""
 crear_video.py - De un audio (mp3/wav) a un mp4 listo para subir + miniatura.
 
 Hace todo en un paso:
@@ -93,6 +93,35 @@ def rangos_a_auto_editor(rangos):
     return salida
 
 
+def cortar_tramos(audio: Path, lineatiempo: Path, destino: Path, tmp: Path) -> int:
+    """Arma `destino` (WAV) uniendo los tramos que auto-editor dejó en su línea de tiempo v3.
+    Cada tramo lleva un fundido de 5 ms en las puntas para que las uniones no hagan clic."""
+    import json
+    from fractions import Fraction
+    d = json.loads(lineatiempo.read_text(encoding="utf-8"))
+    tb = Fraction(d["timebase"])                      # p. ej. "30/1"
+    clips = d["a"][0] if d.get("a") else []
+    if not clips:
+        sys.exit("auto-editor no dejó ningún tramo de audio (¿todo es silencio?).")
+    fd = 0.005
+    partes = [f"[0:a]asplit={len(clips)}" + "".join(f"[s{i}]" for i in range(len(clips)))]
+    for i, c in enumerate(clips):
+        if float(c.get("speed", 1)) != 1:
+            sys.exit("La línea de tiempo de auto-editor cambia la velocidad de un tramo; no está soportado.")
+        ini = float(Fraction(c["offset"]) / tb)       # "offset" = posición en el audio original
+        dur = float(Fraction(c["dur"]) / tb)
+        partes.append(
+            f"[s{i}]atrim=start={ini:.6f}:duration={dur:.6f},asetpts=PTS-STARTPTS,"
+            f"afade=t=in:d={fd},afade=t=out:st={max(0.0, dur - fd):.6f}:d={fd}[t{i}]"
+        )
+    partes.append("".join(f"[t{i}]" for i in range(len(clips))) + f"concat=n={len(clips)}:v=0:a=1[out]")
+    guion = tmp / "cortes.txt"                        # en archivo: la línea de comandos de Windows es corta
+    guion.write_text(";\n".join(partes), encoding="utf-8")
+    correr(["ffmpeg", "-y", "-loglevel", "error", "-i", audio, "-/filter_complex", guion,
+            "-map", "[out]", "-c:a", "pcm_s16le", destino], "Cortando silencios")
+    return len(clips)
+
+
 def cargar_fuente(ruta, tam):
     for c in ([ruta] if ruta else []) + FUENTES_RESPALDO:
         try:
@@ -177,7 +206,11 @@ def main():
     p.add_argument("--mantener", action="append", metavar="DESDE-HASTA",
                    help="Tramo del audio original que NO se corta aunque sea silencio (pausas que valen). "
                         "Ej: --mantener 1:25-1:32  (se puede repetir). Tiempos como en Audacity.")
-    p.add_argument("--margen", default="0.2sec", help="Margen de auto-editor en modo charla (default 0.2sec)")
+    p.add_argument("--margen", default="0.3sec",
+                   help="Pausa que queda a cada lado de un corte (default 0.3sec: las pausas cortadas quedan en 0.6 s)")
+    p.add_argument("--corte-minimo", type=float, default=1.0,
+                   help="Solo corta silencios de al menos estos segundos (default 1.0); "
+                        "las pausas más cortas, como respirar entre frases, quedan intactas")
     p.add_argument("--sin-foto", action="store_true", help="No superponer la foto")
     p.add_argument("--foto", help="Foto (se recorta en círculo). Default: foto/avatar_circulo.png junto a los scripts")
     p.add_argument("--texto-foto", default="Voz: Fede")
@@ -256,26 +289,25 @@ def main():
     # 1) cortar silencios -------------------------------------------------
     audio_final = audio
     if cortar:
-        cortado = tmp / f"cortado{audio.suffix or '.mp3'}"
-        cmd = ["auto-editor", audio]
+        # auto-editor SOLO decide qué tramos quedan (exporta la línea de tiempo v3); el
+        # corte lo hace ffmpeg. El audio que renderiza auto-editor 29 salía corrupto
+        # (acelerado, saturado y con silencio al final).
+        lineatiempo = tmp / "cortes.v3"
+        # mincut va en cuadros de la línea de tiempo: se fija a 30 por segundo
+        cmd = ["auto-editor", audio, "-tb", "30"]
         if a.modo == "charla":
-            cmd += ["--margin", a.margen]
+            cmd += ["--margin", a.margen, "--edit", f"audio:mincut={max(1, round(a.corte_minimo * 30))}"]
         if a.mantener:
             for rango in rangos_a_auto_editor(a.mantener):   # un --add-in por tramo
                 cmd += ["--add-in", rango]
-        cmd += ["-o", cortado]
-        print(f"-> Cortando silencios ({a.modo})... (puede tardar según la duración del audio)", flush=True)
-        # --no-open evita que Windows abra el audio cortado en el reproductor
-        r = subprocess.run([str(c) for c in cmd + ["--no-open"]], capture_output=True,
-                           encoding="utf-8", errors="replace")
-        if r.returncode != 0 and "no-open" in (r.stderr or "").lower():
-            correr(cmd, f"Cortando silencios ({a.modo})")      # auto-editor viejo sin --no-open
-        elif r.returncode != 0:
-            sys.exit(f"\nFalló: Cortando silencios ({a.modo})\n{r.stderr[-1500:]}")
-        else:
-            print("   listo", flush=True)
-        if not cortado.exists():
-            sys.exit("auto-editor no generó el archivo de salida.")
+        cmd += ["--export", "v3", "-o", lineatiempo, "--no-open"]
+        print(f"-> Buscando silencios ({a.modo})... (puede tardar según la duración del audio)", flush=True)
+        correr(cmd, f"Buscando silencios ({a.modo})")
+        if not lineatiempo.exists():
+            sys.exit("auto-editor no generó la línea de tiempo.")
+        cortado = tmp / "cortado.wav"
+        n = cortar_tramos(audio, lineatiempo, cortado, tmp)
+        print(f"   listo: {n} tramos", flush=True)
         audio_final = cortado
     if not cortar:
         print("-> Sin cortes de silencio (se usa el audio tal cual)")

@@ -41,7 +41,7 @@ CLAVES_MUSICA = {"preset", "pad_tipo", "duracion", "tonalidad", "volumen", "semi
 CAPAS = {"pad", "sub", "viento", "cuerdas", "campanitas", "guitarra", "bombo"}
 # Opciones de crear_video.py que se pueden poner en "video".
 CLAVES_VIDEO = {"zoom", "calidad", "sin_foto", "foto", "texto_foto", "foto_inicio", "foto_dur", "foto_cada",
-                "margen", "con_cortes", "sin_cortes", "musica_fundido", "nombre", "salida"}
+                "margen", "corte_minimo", "con_cortes", "sin_cortes", "musica_fundido", "nombre", "salida"}
 
 
 def error(msg):
